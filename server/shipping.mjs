@@ -25,6 +25,7 @@ import {
   response,
 } from "./core.mjs";
 import { ensureProgress, afterStatus } from "./payments.mjs";
+import { sendShipmentUpdate } from "./email.mjs";
 export const extras = [
   "category",
   "contents_description",
@@ -211,7 +212,7 @@ export async function routeData(q, s, pub = false) {
     ...routeExtras(s, pub),
   };
 }
-export async function shippingRoute(q, req, p, d, user, url) {
+export async function shippingRoute(q, req, p, d, user, url, ctx) {
   const method = req.method;
   if (p[0] === "track" && p.length >= 2) {
     const s = await reference(q, p[1]);
@@ -315,11 +316,27 @@ export async function shippingRoute(q, req, p, d, user, url) {
     await audit(q, sid, user.id, "edited", changes);
     return response(result);
   }
-  if (p[2] === "events" && p.length === 3 && method === "POST")
-    return response(
-      await addEvent(q, await shipment(q, sid, true), eventInput(d), user.id),
-      201,
-    );
+  if (p[2] === "events" && p.length === 3 && method === "POST") {
+    const s = await shipment(q, sid, true);
+    const event = await addEvent(q, s, eventInput(d), user.id);
+    ctx.after.push(async () => {
+      try {
+        const email = await sendShipmentUpdate({
+          shipment: s,
+          event,
+          origin: url.origin,
+        });
+        ctx.finalBody = { ...event, email_notification: email };
+      } catch (error) {
+        console.error("Shipment update email failed:", error.name || "Error");
+        ctx.finalBody = {
+          ...event,
+          email_notification: { status: "failed", reason: "provider_unavailable" },
+        };
+      }
+    });
+    return response(event, 201);
+  }
   if (p[2] === "route" && p.length === 3 && method === "GET")
     return response(await routeData(q, await shipment(q, sid)));
   if (p[2] === "audit" && p.length === 3 && method === "GET") {

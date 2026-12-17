@@ -177,7 +177,7 @@ export async function handle(req) {
       }
       const photo = await photosRoute(q, req, p, body, user, ctx);
       if (photo) return photo;
-      const shipping = await shippingRoute(q, req, p, body, user, url);
+      const shipping = await shippingRoute(q, req, p, body, user, url, ctx);
       if (shipping) return shipping;
       fail(404, "API endpoint not found");
     });

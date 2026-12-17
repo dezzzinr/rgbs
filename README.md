@@ -117,6 +117,21 @@ Node verifies the exact Python scrypt format, including the ASCII hexadecimal sa
 
 All environment names are in `.env.example`. The API only returns explicitly approved public configuration values.
 
+### Shipment update emails
+
+Customer-visible tracking milestones can be emailed to the shipment recipient through Resend. The email includes the status, event time, public location and update note, plus the customer tracking link. It never includes private addresses or internal notes. Email delivery runs after the shipment update is saved, so a provider outage does not undo the milestone. The admin receives a notice when email is missing or unavailable.
+
+Set these server-only values in `.env.local` for localhost or in the hosting provider's environment settings. Create a Resend API key and verify the sender domain/address with Resend first:
+
+```dotenv
+RELAY_RESEND_API_KEY=re_...
+RELAY_EMAIL_FROM=Relay Shipping <updates@your-verified-domain.com>
+# Optional; defaults to the current request host, including localhost.
+RELAY_PUBLIC_URL=http://localhost:3000
+```
+
+Restart the app after changing environment values. Shipment records without a recipient email are saved without sending a message. Demo mode does not send emails.
+
 ### Maps
 
 Route maps and the admin coordinate picker use Leaflet with OpenStreetMap tiles by default; they do not require a map token. A map layer switcher also offers Esri satellite imagery and a grayscale NOAA nautical chart layer for U.S. waters. Satellite imagery coverage and resolution vary, and the Esri layer is subject to its [terms of use](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9). NOAA nautical charts are informational map layers, not navigation tools or substitutes for official navigation equipment. Leaflet is loaded from jsDelivr and map tiles from their providers, so browsers need network access. Keep visible OpenStreetMap attribution and follow its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/); its public tile service is best-effort and may not suit sustained high-volume production traffic. The schematic map remains available if Leaflet or the street tiles cannot load.
