@@ -27,7 +27,7 @@ Nine new public resources cover packing, international shipping, customs/documen
 - Server-side operations filtering, pagination, attention counters, safe CSV exports, atomic/idempotent bulk updates and activity history.
 - Manual payment requests, milestone activation, claims, optimistic review and independently blocking per-request payment gates. A transfer reference never counts as verified money.
 - Private R2/S3 photo uploads, image validation and metadata stripping, explicit public approval, private image delivery, removal tombstones and retryable storage purging.
-- Manually recorded route milestones, explicit map publication, origin/destination route plans, Mapbox street maps and in-place AJAX refresh. **Not continuous GPS.**
+- Manually recorded route milestones, explicit map publication, origin/destination route plans, Leaflet street maps, OpenStreetMap tiles and in-place AJAX refresh. Optional Mapbox driving directions. **Not continuous GPS.**
 - Core interface labels in English, French, Spanish, Arabic, Portuguese, German, Italian, Dutch, Simplified Chinese, Japanese and Hindi, including RTL. Long prose, native data, notes and many errors use English fallback; this is not complete translation of every page.
 - Immediate optional Smartsupp loading on public **and private admin pages**, as previously approved. Provider credentials must still be configured and privacy settings reviewed.
 - Public company/service/guide/FAQ/contact/legal pages, abuse-controlled quote intake and private, versioned admin review. Quotes do not automatically book, email or charge anyone.
@@ -117,9 +117,11 @@ Node verifies the exact Python scrypt format, including the ASCII hexadecimal sa
 
 All environment names are in `.env.example`. The API only returns explicitly approved public configuration values.
 
-### Mapbox
+### Maps
 
-Set `RELAY_MAPBOX_PUBLIC_TOKEN` to a browser **`pk.*`** token; secret `sk.*` tokens are never exposed. Restrict its allowed website URLs, including your intended local/production hosts, in Mapbox. Default style: `mapbox://styles/mapbox/streets-v12`. Tiles and driving directions may incur charges. Land driving lines are only available where supported; sea/air/intercontinental connections must not be mistaken for road navigation. Without a token, the schematic route viewer remains available. Coordinates are manually entered; publish only approved milestone pins and route endpoints.
+Route maps and the admin coordinate picker use Leaflet with OpenStreetMap tiles by default; they do not require a map token. A map layer switcher also offers Esri satellite imagery and a grayscale NOAA nautical chart layer for U.S. waters. Satellite imagery coverage and resolution vary, and the Esri layer is subject to its [terms of use](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9). NOAA nautical charts are informational map layers, not navigation tools or substitutes for official navigation equipment. Leaflet is loaded from jsDelivr and map tiles from their providers, so browsers need network access. Keep visible OpenStreetMap attribution and follow its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/); its public tile service is best-effort and may not suit sustained high-volume production traffic. The schematic map remains available if Leaflet or the street tiles cannot load.
+
+Optionally set `RELAY_MAPBOX_PUBLIC_TOKEN` to a browser **`pk.*`** token to enable Mapbox driving directions on supported land routes. Secret `sk.*` tokens are never exposed; restrict the public token to your intended local/production website URLs. Driving directions may incur charges. Sea, air and intercontinental connections remain schematic and must not be mistaken for road navigation. Coordinates are manually selected or entered; publish only approved milestone pins and route endpoints.
 
 ### Private Cloudflare R2 / S3-compatible storage
 

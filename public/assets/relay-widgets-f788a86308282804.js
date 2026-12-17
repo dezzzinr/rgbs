@@ -17,7 +17,7 @@ function apply(){document.documentElement.lang=language;document.documentElement
 function queue(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;apply()})}
 function setLanguage(value){if(!supported.includes(value))return;language=value;try{localStorage.setItem('relay.language.v1',value)}catch{}apply();window.dispatchEvent(new CustomEvent('relay:language',{detail:{language}}))}
 window.RelayI18n={t,apply,setLanguage,get language(){return language}};
-function boot(){const holder=document.createElement('div');holder.className='relay-language';holder.innerHTML='<span data-relay-ui>Language</span><select data-relay-language aria-label="Language" dir="ltr"><option value="en" lang="en">English</option><option value="fr" lang="fr">Français</option><option value="es" lang="es">Español</option><option value="ar" lang="ar">العربية</option><option value="pt" lang="pt">Português</option><option value="de" lang="de">Deutsch</option><option value="it" lang="it">Italiano</option><option value="nl" lang="nl">Nederlands</option><option value="zh" lang="zh">简体中文</option><option value="ja" lang="ja">日本語</option><option value="hi" lang="hi">हिन्दी</option></select>';holder.title='Interface labels only. Shipment notes remain as entered.';holder.setAttribute('data-relay-attributes','');const target=document.querySelector('.nav-tools')||document.querySelector('main .topbar .right')||document.querySelector('main .topbar')||document.querySelector('header');(target||document.body).append(holder);holder.querySelector('select').addEventListener('change',e=>setLanguage(e.target.value));
+function boot(){const holder=document.createElement('div');holder.className='relay-language';holder.innerHTML='<select data-relay-language aria-label="Language" dir="ltr"><option value="en" lang="en">English</option><option value="fr" lang="fr">Français</option><option value="es" lang="es">Español</option><option value="ar" lang="ar">العربية</option><option value="pt" lang="pt">Português</option><option value="de" lang="de">Deutsch</option><option value="it" lang="it">Italiano</option><option value="nl" lang="nl">Nederlands</option><option value="zh" lang="zh">简体中文</option><option value="ja" lang="ja">日本語</option><option value="hi" lang="hi">हिन्दी</option></select>';holder.title='Interface labels only. Shipment notes remain as entered.';holder.setAttribute('data-relay-attributes','');const target=document.querySelector('.nav-tools')||document.querySelector('main .topbar .right')||document.querySelector('main .topbar')||document.querySelector('header');(target||document.body).append(holder);holder.querySelector('select').addEventListener('change',e=>setLanguage(e.target.value));
  new MutationObserver(queue).observe(document.body,{childList:true,characterData:true,subtree:true});
  apply();fetch('/assets/languages.json',{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Unavailable');return r.json()}).then(data=>{catalog=data;apply()}).catch(()=>{holder.title='Translations unavailable. English labels remain available.'});}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
@@ -26,26 +26,64 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 ;
 // /assets/livechat.js
-'use strict';
-(()=>{
-let config,loaded=false,loading=false,tools,launcher,status,statusMessage;
-const initialChatOff=new URL(location.href).searchParams.get('relay_chat')==='off';
-const T=text=>window.RelayI18n?.t(text)||text;
-const admin=()=>location.pathname.startsWith('/admin');
-function message(text){statusMessage=text;status.hidden=false;status.textContent=T(text)}
-function settings(){const dialog=document.createElement('dialog');dialog.className='relay-chat-dialog';dialog.innerHTML='<h2 data-relay-ui>Chat settings</h2><p data-relay-ui>Smartsupp is an external chat service. Loading it shares browser and page information with that provider. Do not send passwords or payment credentials.</p><div class="chat-actions"><button data-chat-close data-relay-ui>Close</button><button data-chat-disable data-relay-ui>Disable chat and reload</button></div>';document.body.append(dialog);dialog.querySelector('[data-chat-close]').onclick=()=>dialog.close();dialog.querySelector('[data-chat-disable]').onclick=()=>{try{sessionStorage.setItem('relay.chat.disabled.v1','1')}catch{}const url=new URL(location.href);url.searchParams.set('relay_chat','off');location.replace(url)};dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();window.RelayI18n?.apply()}
-function load(){if(loaded||loading)return;loading=true;launcher.disabled=true;message('Loading live chat…');
- window._smartsupp={...(window._smartsupp||{}),key:config.smartsupp_key};
- if(!window.smartsupp){const stub=function(){stub._.push(arguments)};stub._=[];window.smartsupp=stub}
- // Optional analytics/marketing are not granted by this integration. Disable recording in the dashboard too.
- window.smartsupp('analyticsConsent',false);window.smartsupp('marketingConsent',false);
- const script=document.createElement('script');script.src='https://www.smartsuppchat.com/loader.js?';script.async=true;script.charset='utf-8';script.referrerPolicy='origin';let timer;
- const fail=()=>{if(!loading)return;loading=false;launcher.disabled=false;message('Chat unavailable. Please try again later.');script.remove();delete window.smartsupp;};
- timer=setTimeout(fail,20000);script.onerror=()=>{clearTimeout(timer);fail()};script.onload=()=>{clearTimeout(timer);if(!loading)return;loading=false;loaded=true;launcher.disabled=false;launcher.textContent=T('Chat settings');message('Chat loaded');};document.head.append(script);
-}
-async function boot(){try{const r=await fetch('/api/site-tools',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;config=await r.json();if(!config.smartsupp_key||admin()&&!config.smartsupp_admin_enabled)return;
- tools=document.createElement('div');tools.className='relay-chat-tools';tools.setAttribute('data-relay-no-translate','');tools.innerHTML='<button type="button" class="relay-chat-launch">'+T('Live chat')+'</button><span class="relay-chat-status" role="status" hidden></span>';document.body.append(tools);launcher=tools.querySelector('button');status=tools.querySelector('[role=status]');launcher.onclick=()=>{status.hidden=false;if(loaded){settings();return}try{sessionStorage.removeItem('relay.chat.disabled.v1')}catch{}const url=new URL(location.href);url.searchParams.delete('relay_chat');history.replaceState(null,'',url);load()};window.addEventListener('relay:language',()=>{launcher.textContent=T(loaded?'Chat settings':'Live chat');if(statusMessage)message(statusMessage)});let optedOut=initialChatOff;try{optedOut=optedOut||sessionStorage.getItem('relay.chat.disabled.v1')==='1'}catch{}if(!optedOut)load();}catch{/* Optional chat must never prevent tracking or sign-in. */}}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+"use strict";
+(() => {
+  // Smartsupp supplies its own chat widget. No custom launcher/settings UI.
+  const initialChatOff =
+    new URL(location.href).searchParams.get("relay_chat") === "off";
+  async function boot() {
+    try {
+      let optedOut = initialChatOff;
+      try {
+        optedOut ||= sessionStorage.getItem("relay.chat.disabled.v1") === "1";
+      } catch {}
+      if (optedOut || window.__relaySmartsuppStarted) return;
+      const response = await fetch("/api/site-tools", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const config = await response.json();
+      if (
+        !config.smartsupp_key ||
+        (location.pathname.startsWith("/admin") &&
+          !config.smartsupp_admin_enabled) ||
+        window.__relaySmartsuppStarted
+      )
+        return;
+      window.__relaySmartsuppStarted = true;
+      window._smartsupp = {
+        ...(window._smartsupp || {}),
+        key: config.smartsupp_key,
+      };
+      if (!window.smartsupp) {
+        const stub = function () {
+          stub._.push(arguments);
+        };
+        stub._ = [];
+        window.smartsupp = stub;
+      }
+      window.smartsupp("analyticsConsent", false);
+      window.smartsupp("marketingConsent", false);
+      // Recording/privacy settings still require review in the provider dashboard.
+      const script = document.createElement("script");
+      script.src = "https://www.smartsuppchat.com/loader.js?";
+      script.async = true;
+      script.charset = "utf-8";
+      script.referrerPolicy = "origin";
+      script.dataset.relaySmartsupp = "true";
+      script.onerror = () => {
+        script.remove();
+        console.warn("Optional live chat could not load.");
+      };
+      document.head.append(script);
+    } catch {
+      /* Optional chat must never prevent tracking or administrator sign-in. */
+    }
+  }
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", boot, { once: true });
+  else boot();
 })();
 
 
@@ -121,35 +159,382 @@ document.addEventListener('keydown',e=>{if(!document.body.classList.contains('dr
 
 ;
 // /assets/payments.js
-'use strict';
-(()=>{
-const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const label=v=>String(v||'').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
-const active=p=>p.activated_at&&['requested','submitted'].includes(p.status);
-const blocked=s=>(s.payments||[]).some(p=>active(p)&&p.blocks_progress);
-const stamp=()=>new Date().toISOString();
-function rows(){let list;try{list=JSON.parse(localStorage.getItem('relayGlobalDemoV1'))}catch{}if(Array.isArray(list)){if(typeof shipments!=='undefined')shipments=list;return list}if(typeof shipments!=='undefined')return shipments;return window.relayDemoSeed?.()||[]}
-function save(list){localStorage.setItem('relayGlobalDemoV1',JSON.stringify(list));}
-async function request(path,data){const r=await fetch('/api'+path,{credentials:'same-origin',method:data?'POST':'GET',headers:{'Content-Type':'application/json','X-Relay-Client':'web'},...(data?{body:JSON.stringify(data)}:{})});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:d.detail?.message||JSON.stringify(d.detail)||'Request failed.');return d}
-async function call(sid,isDemo,admin,action='',data=null,pid=''){
- if(!isDemo)return request((admin?'/shipments/':'/track/')+encodeURIComponent(sid)+'/payments'+(pid?'/'+encodeURIComponent(pid):'')+(action?'/'+action:''),data);
- const list=rows(),s=list.find(s=>s.id.toUpperCase()===sid.toUpperCase()||s.tracking_token===sid);if(!s)throw Error('Demo shipment not found.');s.payments=s.payments||[];
- if(!data)return {items:s.payments.filter(p=>admin||p.activated_at),blocking:blocked(s),currencies:['USD','GBP','EUR','NGN','CAD','AUD','AED','CNY','JPY','CHF','ZAR','SGD','GHS','KES']};
- const now=stamp();let p=s.payments.find(p=>p.id===pid);
- if(!pid){if(s.status==='cancelled')throw Error('Cancelled shipments cannot request payment.');if(s.status==='delivered'&&(data.blocks_progress||data.activate_at))throw Error('Delivered shipments allow only immediate non-blocking requests.');if(s.payments.length>=50)throw Error('Request limit reached.');p={...data,id:'PAY-DEMO-'+crypto.randomUUID().slice(0,8),amount:Number(data.amount).toFixed(2),status:'requested',activated_at:!data.activate_at||data.activate_at===s.status?now:null,created_at:now,updated_at:now,submissions:[],public_message:'',method:'manual_transfer'};p.transfer_memo=p.id;s.payments.unshift(p)}
- else if(!p)throw Error('Payment request not found.');
- else if(action==='submit'){if(!active(p)||s.status==='cancelled')throw Error('This request is not accepting references.');if(p.status==='submitted')throw Error('A reference is already under review.');p.submissions.unshift({id:crypto.randomUUID(),reference:data.reference,note:data.note,status:'submitted',created_at:now});p.status='submitted';p.public_message='Reference received. Awaiting manual verification; this is not payment confirmation.';p.updated_at=now}
- else if(action==='review'){if(p.updated_at!==data.expected_updated_at)throw Error('This request changed. Reopen payments and review again.');if(data.confirmation!==data.action.toUpperCase()||data.review_note.trim().length<5)throw Error('Enter the exact confirmation and a meaningful review note.');if(['verified','cancelled'].includes(p.status)||data.action!=='cancel'&&p.status!=='submitted')throw Error('This request can no longer be reviewed.');if(data.action==='reject'&&data.public_message.trim().length<5)throw Error('Explain the rejection to the customer.');p.status={verify:'verified',reject:'requested',cancel:'cancelled'}[data.action];p.updated_at=now;p.public_message=data.public_message||(data.action==='verify'?'Payment verified manually by Relay.':'This payment request has been cancelled. Do not transfer funds.');if(data.action==='verify')p.verified_at=now;const sub=p.submissions.find(x=>x.status==='submitted');if(sub)Object.assign(sub,{status:{verify:'verified',reject:'rejected',cancel:'cancelled'}[data.action],reviewed_at:now,review_note:data.review_note});}
- s.updated_at=now;save(list);return p;
-}
-function assertProgress(s,status){if(status!==s.status&&!['on_hold','cancelled'].includes(status)&&blocked(s))throw Error('Payment verification is required before this shipment can advance. Verify or cancel its blocking payment request first.')}
-function afterStatus(s,status){for(const p of s.payments||[]){if(!['requested','submitted'].includes(p.status))continue;if(status==='cancelled'){p.status='cancelled';p.public_message='Shipment cancelled. No automatic refund is issued.';p.updated_at=stamp();for(const sub of p.submissions||[])if(sub.status==='submitted')sub.status='cancelled'}else if(!p.activated_at&&p.activate_at===status){p.activated_at=stamp();p.updated_at=stamp()}}}
-function card(p,admin=false){const scheduled=!p.activated_at;return `<article class="pay-card" data-payment="${e(p.id)}"><div class="pay-card-top"><div><h4 class="pay-title">${e(p.title)}</h4><div class="pay-amount">${e(p.currency)} ${e(p.amount)}</div></div><span class="pay-tag ${scheduled?'scheduled':e(p.status)}">${relayIcon(scheduled?'clock':p.status==='verified'?'check-circle':p.status==='submitted'?'clock':'wallet',13)} ${scheduled?'Scheduled':p.status==='submitted'?'Awaiting verification':p.status==='verified'?'Verified':label(p.status)}</span></div><div class="pay-gate ${!p.blocks_progress?'clear':''}">${relayIcon(p.blocks_progress?'pause':'shield',13)} <span>${['verified','cancelled'].includes(p.status)?'Resolved request · no longer holds shipment progress.':p.blocks_progress?'Blocks further shipment progress until verified or cancelled.':'Informational request · does not block shipment progress.'}${scheduled?' Activates when '+e(label(p.activate_at))+' is published.':''}</span></div>${p.public_message?`<div class="pay-public-message">${e(p.public_message)}</div>`:''}${(p.status==='requested'||admin)?`<div class="pay-bank"><div><label>Payee</label><strong>${e(p.payee_name)}</strong></div><div><label>Bank / transfer provider</label><strong>${e(p.bank_name)}</strong></div><div class="wide"><label>Account / transfer details</label><strong>${e(p.account_details)}</strong></div><div class="wide"><label>Payment memo</label><strong>${e(p.transfer_memo||p.id)}</strong></div><div class="wide"><label>Instructions</label><div class="pay-instructions">${e(p.instructions)}</div></div></div>`:''}<div class="pay-meta"><span>${e(p.id)}</span>${p.verified_at?'<span>Verified '+e(new Date(p.verified_at).toLocaleString())+'</span>':''}</div>${!admin&&p.status==='requested'?`<div class="pay-actions"><span class="pay-info">Transfer the exact amount using your bank, then submit your reference. Relay does not collect funds on this page.</span><button class="button primary" data-submit-payment="${e(p.id)}">${relayIcon('bank',15)} Submit transfer reference</button></div>`:''}</article>`}
-window.RelayPayments={call,card,assertProgress,afterStatus,blocked,escape:e};
-let context=null,generation=0;
-async function show(ctx){context=ctx;const generationNow=++generation;const root=document.getElementById('trackingResult');if(!root)return;root.querySelector('#customerPayments')?.remove();const section=document.createElement('section');section.id='customerPayments';section.className='pay-section';section.setAttribute('aria-label','Milestone payments');root.appendChild(section);section.innerHTML='<p role="status">Checking milestone payments…</p>';try{const data=await call(ctx.reference,ctx.demo,false);if(generationNow!==generation||!section.isConnected)return;section.innerHTML=`<div class="pay-section-heading"><div><h3>Pay as your shipment moves.</h3><p>Manual transfers, requested at the right milestones. Only Relay administrators can verify received funds.</p></div><span class="pay-icon-block">${relayIcon('wallet',20)}</span></div>${ctx.demo?'<div class="pay-warning"><strong>Demo only — do not send money.</strong> Requests and reviews are simulated in this browser. No real funds move.</div>':''}${data.blocking?'<div class="pay-warning">A payment request is holding further shipment progress. Submitting a reference alone does not release the hold; Relay must verify the transfer.</div>':''}${data.items.length?data.items.map(p=>card(p)).join(''):'<div class="pay-empty">No published payment requests for this shipment. Any future milestone requests appear here when activated.</div>'}<div class="pay-safety">Confirm unfamiliar or changed banking instructions with your known Relay contact before transferring. Never send passwords, PINs, card numbers or one-time codes. Anyone with your private tracking link can view these payment instructions.</div>`;section.querySelectorAll('[data-submit-payment]').forEach(b=>b.onclick=()=>submitDialog(ctx,data.items.find(p=>p.id===b.dataset.submitPayment)))}catch(err){if(section.isConnected)section.innerHTML='<p class="pay-error" role="alert">Could not load payment information. '+e(err.message)+' Refresh tracking to try again.</p>'}}
-function submitDialog(ctx,p){if(document.getElementById('payDialog')?.open)return;const dialog=document.createElement('dialog');dialog.className='pay-customer-dialog';dialog.id='payDialog';dialog.innerHTML=`<h2>Tell us about your transfer.</h2><p>${e(p.title)}</p><div class="pay-amount">${e(p.currency)} ${e(p.amount)}</div><div class="pay-warning">${ctx.demo?'Demo only. Do not send real money.':'Only submit after completing your bank transfer.'} A reference is not proof of payment. Relay will check actual receipt before marking this request verified.</div><form class="pay-customer-form"><label for="transferReference">Bank transfer reference</label><input data-relay-attributes id="transferReference" name="reference" required minlength="3" maxlength="120" autocomplete="off" placeholder="Reference from your transfer confirmation"><label for="transferNote">Note to Relay (optional)</label><textarea data-relay-attributes id="transferNote" name="note" maxlength="300" rows="2" placeholder="Do not include bank passwords or sensitive details."></textarea><div class="pay-error" role="alert" hidden></div><div class="actions"><button class="button" type="button" data-close><span data-relay-ui>Cancel</span></button><button class="button primary" type="submit">Submit reference</button></div></form>`;document.body.appendChild(dialog);let busy=false;dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault()});dialog.addEventListener('close',()=>dialog.remove());dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.querySelector('form').onsubmit=async event=>{event.preventDefault();busy=true;dialog.querySelectorAll('button').forEach(b=>b.disabled=true);try{await call(ctx.reference,ctx.demo,false,'submit',Object.fromEntries(new FormData(event.target)),p.id);dialog.close();await show(ctx)}catch(err){const error=dialog.querySelector('.pay-error');error.hidden=false;error.textContent=err.message}finally{busy=false;dialog.querySelectorAll('button').forEach(b=>b.disabled=false)}};dialog.showModal()}
-window.addEventListener('relay:shipment',event=>show(event.detail));
+"use strict";
+(() => {
+  const e = (v) =>
+    String(v ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const label = (v) =>
+    String(v || "")
+      .replaceAll("_", " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  const active = (p) =>
+    p.activated_at && ["requested", "submitted"].includes(p.status);
+  const blocked = (s) =>
+    (s.payments || []).some((p) => active(p) && p.blocks_progress);
+  const stamp = () => new Date().toISOString();
+  function rows() {
+    let list;
+    try {
+      list = JSON.parse(localStorage.getItem("relayGlobalDemoV1"));
+    } catch {}
+    if (Array.isArray(list)) {
+      if (typeof shipments !== "undefined") shipments = list;
+      return list;
+    }
+    if (typeof shipments !== "undefined") return shipments;
+    return window.relayDemoSeed?.() || [];
+  }
+  function save(list) {
+    localStorage.setItem("relayGlobalDemoV1", JSON.stringify(list));
+  }
+  async function request(path, data) {
+    const r = await fetch("/api" + path, {
+      credentials: "same-origin",
+      method: data ? "POST" : "GET",
+      cache: "no-store",
+      ...(!data ? { signal: AbortSignal.timeout(20000) } : {}),
+      headers: { "Content-Type": "application/json", "X-Relay-Client": "web" },
+      ...(data ? { body: JSON.stringify(data) } : {}),
+    });
+    const d = await r.json();
+    if (!r.ok)
+      throw Error(
+        typeof d.detail === "string"
+          ? d.detail
+          : d.detail?.message || JSON.stringify(d.detail) || "Request failed.",
+      );
+    return d;
+  }
+  async function call(sid, isDemo, admin, action = "", data = null, pid = "") {
+    if (!isDemo)
+      return request(
+        (admin ? "/shipments/" : "/track/") +
+          encodeURIComponent(sid) +
+          "/payments" +
+          (pid ? "/" + encodeURIComponent(pid) : "") +
+          (action ? "/" + action : ""),
+        data,
+      );
+    const list = rows(),
+      s = list.find(
+        (s) =>
+          s.id.toUpperCase() === sid.toUpperCase() || s.tracking_token === sid,
+      );
+    if (!s) throw Error("Demo shipment not found.");
+    s.payments = s.payments || [];
+    if (!data)
+      return {
+        items: s.payments.filter((p) => admin || p.activated_at),
+        blocking: blocked(s),
+        currencies: [
+          "USD",
+          "GBP",
+          "EUR",
+          "NGN",
+          "CAD",
+          "AUD",
+          "AED",
+          "CNY",
+          "JPY",
+          "CHF",
+          "ZAR",
+          "SGD",
+          "GHS",
+          "KES",
+        ],
+      };
+    const now = stamp();
+    let p = s.payments.find((p) => p.id === pid);
+    if (!pid) {
+      if (s.status === "cancelled")
+        throw Error("Cancelled shipments cannot request payment.");
+      if (
+        s.status === "delivered" &&
+        (data.blocks_progress || data.activate_at)
+      )
+        throw Error(
+          "Delivered shipments allow only immediate non-blocking requests.",
+        );
+      if (s.payments.length >= 50) throw Error("Request limit reached.");
+      p = {
+        ...data,
+        id: "PAY-DEMO-" + crypto.randomUUID().slice(0, 8),
+        amount: Number(data.amount).toFixed(2),
+        status: "requested",
+        activated_at:
+          !data.activate_at || data.activate_at === s.status ? now : null,
+        created_at: now,
+        updated_at: now,
+        submissions: [],
+        public_message: "",
+        method: "manual_transfer",
+      };
+      p.transfer_memo = p.id;
+      s.payments.unshift(p);
+    } else if (!p) throw Error("Payment request not found.");
+    else if (action === "submit") {
+      if (!active(p) || s.status === "cancelled")
+        throw Error("This request is not accepting references.");
+      if (p.status === "submitted")
+        throw Error("A reference is already under review.");
+      p.submissions.unshift({
+        id: crypto.randomUUID(),
+        reference: data.reference,
+        note: data.note,
+        status: "submitted",
+        created_at: now,
+      });
+      p.status = "submitted";
+      p.public_message =
+        "Reference received. Awaiting manual verification; this is not payment confirmation.";
+      p.updated_at = now;
+    } else if (action === "review") {
+      if (p.updated_at !== data.expected_updated_at)
+        throw Error("This request changed. Reopen payments and review again.");
+      if (
+        data.confirmation !== data.action.toUpperCase() ||
+        data.review_note.trim().length < 5
+      )
+        throw Error(
+          "Enter the exact confirmation and a meaningful review note.",
+        );
+      if (
+        ["verified", "cancelled"].includes(p.status) ||
+        (data.action !== "cancel" && p.status !== "submitted")
+      )
+        throw Error("This request can no longer be reviewed.");
+      if (data.action === "reject" && data.public_message.trim().length < 5)
+        throw Error("Explain the rejection to the customer.");
+      p.status = {
+        verify: "verified",
+        reject: "requested",
+        cancel: "cancelled",
+      }[data.action];
+      p.updated_at = now;
+      p.public_message =
+        data.public_message ||
+        (data.action === "verify"
+          ? "Payment verified manually by Relay."
+          : "This payment request has been cancelled. Do not transfer funds.");
+      if (data.action === "verify") p.verified_at = now;
+      const sub = p.submissions.find((x) => x.status === "submitted");
+      if (sub)
+        Object.assign(sub, {
+          status: {
+            verify: "verified",
+            reject: "rejected",
+            cancel: "cancelled",
+          }[data.action],
+          reviewed_at: now,
+          review_note: data.review_note,
+        });
+    }
+    s.updated_at = now;
+    save(list);
+    return p;
+  }
+  function assertProgress(s, status) {
+    if (
+      status !== s.status &&
+      !["on_hold", "cancelled"].includes(status) &&
+      blocked(s)
+    )
+      throw Error(
+        "Payment verification is required before this shipment can advance. Verify or cancel its blocking payment request first.",
+      );
+  }
+  function afterStatus(s, status) {
+    for (const p of s.payments || []) {
+      if (!["requested", "submitted"].includes(p.status)) continue;
+      if (status === "cancelled") {
+        p.status = "cancelled";
+        p.public_message = "Shipment cancelled. No automatic refund is issued.";
+        p.updated_at = stamp();
+        for (const sub of p.submissions || [])
+          if (sub.status === "submitted") sub.status = "cancelled";
+      } else if (!p.activated_at && p.activate_at === status) {
+        p.activated_at = stamp();
+        p.updated_at = stamp();
+      }
+    }
+  }
+  function card(p, admin = false) {
+    const scheduled = !p.activated_at;
+    return `<article class="pay-card" data-payment="${e(p.id)}"><div class="pay-card-top"><div><h4 class="pay-title">${e(p.title)}</h4><div class="pay-amount">${e(p.currency)} ${e(p.amount)}</div></div><span class="pay-tag ${scheduled ? "scheduled" : e(p.status)}">${relayIcon(scheduled ? "clock" : p.status === "verified" ? "check-circle" : p.status === "submitted" ? "clock" : "wallet", 13)} ${scheduled ? "Scheduled" : p.status === "submitted" ? "Awaiting verification" : p.status === "verified" ? "Verified" : label(p.status)}</span></div><div class="pay-gate ${!p.blocks_progress ? "clear" : ""}">${relayIcon(p.blocks_progress ? "pause" : "shield", 13)} <span>${["verified", "cancelled"].includes(p.status) ? "Resolved request · no longer holds shipment progress." : p.blocks_progress ? "Blocks further shipment progress until verified or cancelled." : "Informational request · does not block shipment progress."}${scheduled ? " Activates when " + e(label(p.activate_at)) + " is published." : ""}</span></div>${p.public_message ? `<div class="pay-public-message">${e(p.public_message)}</div>` : ""}${p.status === "requested" || admin ? `<div class="pay-bank"><div><label>Payee</label><strong>${e(p.payee_name)}</strong></div><div><label>Bank / transfer provider</label><strong>${e(p.bank_name)}</strong></div><div class="wide"><label>Account / transfer details</label><strong>${e(p.account_details)}</strong></div><div class="wide"><label>Payment memo</label><strong>${e(p.transfer_memo || p.id)}</strong></div><div class="wide"><label>Instructions</label><div class="pay-instructions">${e(p.instructions)}</div></div></div>` : ""}<div class="pay-meta"><span>${e(p.id)}</span>${p.verified_at ? "<span>Verified " + e(new Date(p.verified_at).toLocaleString()) + "</span>" : ""}</div>${!admin && p.status === "requested" ? `<div class="pay-actions"><span class="pay-info">Transfer the exact amount using your bank, then submit your reference. Relay does not collect funds on this page.</span><button class="button primary" data-submit-payment="${e(p.id)}">${relayIcon("bank", 15)} Submit transfer reference</button></div>` : ""}</article>`;
+  }
+  window.RelayPayments = {
+    call,
+    card,
+    assertProgress,
+    afterStatus,
+    blocked,
+    escape: e,
+  };
+  let context = null,
+    generation = 0;
+  async function show(ctx, force = false) {
+    const root = document.getElementById("trackingResult");
+    if (!root) return;
+    const changed =
+      !context ||
+      context.reference !== ctx.reference ||
+      context.demo !== ctx.demo;
+    if (changed) {
+      generation++;
+      document.getElementById("payDialog")?.close();
+    }
+    context = ctx;
+    const version = generation;
+    let section = root.querySelector("#customerPayments");
+    if (section && section.dataset.shipmentReference !== ctx.reference) {
+      section.remove();
+      section = null;
+    }
+    if (!section) {
+      section = document.createElement("section");
+      section.id = "customerPayments";
+      section.className = "pay-section";
+      section.dataset.shipmentReference = ctx.reference;
+      section.setAttribute("aria-label", "Milestone payments");
+      section.innerHTML =
+        '<div class="pay-section-heading"><div><h3>Pay as your shipment moves.</h3><p>Manual transfers, requested at the right milestones. Only Relay administrators can verify received funds.</p></div><button type="button" class="button ghost" data-refresh-payments>Refresh payments</button></div><p class="pay-refresh-status" data-pay-status role="status" aria-live="polite">Checking milestone payments…</p><div data-pay-content></div>';
+      root.append(section);
+      section.querySelector("[data-refresh-payments]").onclick = () =>
+        show(context, true);
+    }
+    if (section._paymentLoading) {
+      if (force) section._paymentRefreshAgain = true;
+      return;
+    }
+    if (!force && Date.now() - (section._lastPaymentAttempt || 0) < 1000)
+      return;
+    section._lastPaymentAttempt = Date.now();
+    section._paymentLoading = true;
+    section.setAttribute("aria-busy", "true");
+    const button = section.querySelector("[data-refresh-payments]"),
+      status = section.querySelector("[data-pay-status]");
+    button.disabled = true;
+    if (force) status.textContent = "Refreshing payment information…";
+    try {
+      const data = await call(ctx.reference, ctx.demo, false);
+      if (version !== generation || !section.isConnected) return;
+      const fingerprint = JSON.stringify([ctx.demo, data.blocking, data.items]);
+      if (fingerprint !== section._paymentFingerprint) {
+        section.querySelector("[data-pay-content]").innerHTML =
+          `${ctx.demo ? '<div class="pay-warning"><strong>Demo only — do not send money.</strong> Requests and reviews are simulated in this browser. No real funds move.</div>' : ""}${data.blocking ? '<div class="pay-warning">A payment request is holding further shipment progress. Submitting a reference alone does not release the hold; Relay must verify the transfer.</div>' : ""}${data.items.length ? data.items.map((p) => card(p)).join("") : '<div class="pay-empty">No published payment requests for this shipment. Any future milestone requests appear here when activated.</div>'}<div class="pay-safety">Confirm unfamiliar or changed banking instructions with your known Relay contact before transferring. Never send passwords, PINs, card numbers or one-time codes. Anyone with your private tracking link can view these payment instructions.</div>`;
+        section._paymentFingerprint = fingerprint;
+        section.querySelectorAll("[data-submit-payment]").forEach(
+          (b) =>
+            (b.onclick = () =>
+              submitDialog(
+                ctx,
+                data.items.find((p) => p.id === b.dataset.submitPayment),
+              )),
+        );
+      }
+      status.classList.remove("pay-error");
+      const message =
+        "Payment information up to date · checks automatically every 15 seconds.";
+      if (status.textContent !== message) status.textContent = message;
+    } catch (err) {
+      if (version === generation && section.isConnected) {
+        status.classList.add("pay-error");
+        status.textContent =
+          (section._paymentFingerprint
+            ? "Could not refresh payments. Displayed information may be out of date. "
+            : "Could not load payment information. ") +
+          err.message +
+          " Use Refresh payments to retry.";
+      }
+    } finally {
+      section._paymentLoading = false;
+      section.removeAttribute("aria-busy");
+      button.disabled = false;
+      if (section._paymentRefreshAgain) {
+        section._paymentRefreshAgain = false;
+        if (section.isConnected && version === generation) show(context, true);
+      }
+    }
+  }
+
+  function submitDialog(ctx, p) {
+    if (document.getElementById("payDialog")?.open) return;
+    const dialog = document.createElement("dialog");
+    dialog.className = "pay-customer-dialog";
+    dialog.id = "payDialog";
+    dialog.innerHTML = `<h2>Tell us about your transfer.</h2><p>${e(p.title)}</p><div class="pay-amount">${e(p.currency)} ${e(p.amount)}</div><div class="pay-warning">${ctx.demo ? "Demo only. Do not send real money." : "Only submit after completing your bank transfer."} A reference is not proof of payment. Relay will check actual receipt before marking this request verified.</div><form class="pay-customer-form"><label for="transferReference">Bank transfer reference</label><input data-relay-attributes id="transferReference" name="reference" required minlength="3" maxlength="120" autocomplete="off" placeholder="Reference from your transfer confirmation"><label for="transferNote">Note to Relay (optional)</label><textarea data-relay-attributes id="transferNote" name="note" maxlength="300" rows="2" placeholder="Do not include bank passwords or sensitive details."></textarea><div class="pay-error" role="alert" hidden></div><div class="actions"><button class="button" type="button" data-close><span data-relay-ui>Cancel</span></button><button class="button primary" type="submit">Submit reference</button></div></form>`;
+    document.body.appendChild(dialog);
+    let busy = false;
+    dialog.addEventListener("cancel", (event) => {
+      if (busy) event.preventDefault();
+    });
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.querySelector("[data-close]").onclick = () => dialog.close();
+    dialog.querySelector("form").onsubmit = async (event) => {
+      event.preventDefault();
+      busy = true;
+      dialog.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      try {
+        await call(
+          ctx.reference,
+          ctx.demo,
+          false,
+          "submit",
+          Object.fromEntries(new FormData(event.target)),
+          p.id,
+        );
+        dialog.close();
+        if (context?.reference === ctx.reference) await show(ctx, true);
+      } catch (err) {
+        const error = dialog.querySelector(".pay-error");
+        error.hidden = false;
+        error.textContent = err.message;
+      } finally {
+        busy = false;
+        dialog.querySelectorAll("button").forEach((b) => (b.disabled = false));
+      }
+    };
+    dialog.showModal();
+  }
+  window.addEventListener("relay:shipment", (event) => show(event.detail));
+  function poll(force = false) {
+    if (
+      !document.hidden &&
+      context &&
+      document.getElementById("customerPayments")?.dataset.shipmentReference ===
+        context.reference
+    )
+      show(context, force);
+  }
+  let paymentTimer;
+  function startPolling() {
+    clearInterval(paymentTimer);
+    paymentTimer = setInterval(() => poll(), 15000);
+  }
+  startPolling();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) poll(true);
+  });
+  window.addEventListener("pagehide", () => clearInterval(paymentTimer));
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      startPolling();
+      poll(true);
+    }
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === "relayGlobalDemoV1" && context?.demo) poll(true);
+  });
 })();
 
 
@@ -185,7 +570,7 @@ function map(host,points,{picker=false,onPick=null,onSelect=null,plan=null}={}){
 }
 function content(host,result,{customer=false}={}){const points=result.points;host.innerHTML=`${result.demo?'<div class="route-demo">Demo data only · coordinates are stored in this browser.</div>':''}<div class="route-summary-bar"><span>${points.length} ${customer?'published':'mapped'} / ${result.event_count} milestones</span><span>${E(label(result.mode))} · ${E(label(result.status))}</span></div>${result.unmapped_count?`<div class="route-caution">${result.unmapped_count} milestone${result.unmapped_count===1?' has':'s have'} ${customer?'no published map pin':'no coordinates'}. Lines connect mapped points only; gaps are not inferred or geocoded.${!result.latest_event_mapped&&points.length?` The newest tracking update has no ${customer?'published map pin':'location coordinates'}.`:''}</div>`:''}<div class="route-canvas"></div>${!points.length?`<div class="route-empty">${customer?'No map locations have been published for this shipment yet. Tracking milestones are still available above.':'No recorded coordinates yet. Publish a tracking update with a location pin to start mapping this shipment. Existing text-only history is preserved.'}</div>`:'<div class="route-selected" aria-live="polite"></div><div class="route-point-list" aria-label="Mapped tracking milestones"></div>'}<div class="route-footnote">Admin-recorded locations, not live GPS. ${customer?'Only admin-approved pins are shown.':'Only explicitly approved pins are shown to customers.'} Lines show publication order—not calculated travel paths or distances.</div>`;
  const selected=host.querySelector('.route-selected'),list=host.querySelector('.route-point-list');
- const view=map(host.querySelector('.route-canvas'),points,{plan:result.route_plan,onSelect:(point,i)=>{if(!selected)return;selected.innerHTML=`<strong>${i===points.length-1?'Last mapped milestone':'Milestone '+(i+1)} · ${E(point.location||'Unnamed location')}</strong><span>${E(label(point.status))} · ${E(new Date(point.created_at).toLocaleString())}</span><small>${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}</small>`;list?.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))}});
+ const view=window.RelayRouteMap.map(host.querySelector('.route-canvas'),points,{plan:result.route_plan,onSelect:(point,i)=>{if(!selected)return;selected.innerHTML=`<strong>${i===points.length-1?'Last mapped milestone':'Milestone '+(i+1)} · ${E(point.location||'Unnamed location')}</strong><span>${E(label(point.status))} · ${E(new Date(point.created_at).toLocaleString())}</span><small>${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}</small>`;list?.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))}});
  if(list){list.innerHTML=points.map((point,i)=>`<button type="button" aria-pressed="false" data-route-index="${i}"><b>${i+1}</b><span>${E(point.location||label(point.status))}</span>${i===points.length-1?'<small>Last mapped</small>':''}</button>`).join('');list.querySelectorAll('button').forEach(b=>b.onclick=()=>view.select(Number(b.dataset.routeIndex)));view.select(points.length-1)}
 }
 
@@ -194,42 +579,107 @@ window.RelayRouteMap={map,content,path,valid};
 
 
 ;
-// /assets/mapbox-map.js
+// /assets/leaflet-map.js
 'use strict';
 (()=>{
-const base=window.RelayRouteMap.content,escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SDK='https://api.mapbox.com/mapbox-gl-js/v3.33.0/';
-let configPromise,sdkPromise;const instances=new Map(),routeCache=new Map();
-window.relayFeatures=()=>configPromise||(configPromise=fetch('/api/features',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Map configuration unavailable');return r.json()}).catch(()=>({mapbox_public_token:'',photos_configured:false})));
-function sdk(){if(window.mapboxgl)return Promise.resolve();if(sdkPromise)return sdkPromise;sdkPromise=new Promise((resolve,reject)=>{let remaining=2,settled=false;const timer=setTimeout(()=>fail(Error('Mapbox did not load. Check network restrictions.')),20000);function done(){if(settled||--remaining)return;settled=true;clearTimeout(timer);if(!window.mapboxgl)reject(Error('Mapbox SDK unavailable'));else resolve()}function fail(error){if(settled)return;settled=true;clearTimeout(timer);reject(error)}const css=document.createElement('link');css.rel='stylesheet';css.href=SDK+'mapbox-gl.css';css.referrerPolicy='origin';css.onload=done;css.onerror=()=>fail(Error('Mapbox stylesheet unavailable'));const script=document.createElement('script');script.src=SDK+'mapbox-gl.js';script.referrerPolicy='origin';script.async=true;script.onload=done;script.onerror=()=>fail(Error('Mapbox could not load'));document.head.append(css,script)});return sdkPromise}
-window.relayMapboxSDK=async()=>{const config=await window.relayFeatures();if(!config.mapbox_public_token)throw Error('Mapbox is not configured');await sdk();if(window.mapboxgl.supported&&!mapboxgl.supported())throw Error('Mapbox requires supported WebGL');return config};
-function eta(result){if(result.status==='delivered')return 'Delivered · see published milestone';if(result.status==='cancelled')return 'Cancelled · no active ETA';if(result.status==='on_hold')return 'On hold · ETA under review';if(result.estimated_arrival_at){const date=new Date(result.estimated_arrival_at);return (date<new Date()?'Previous estimate: ':'')+date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+' (your timezone)'}if(result.estimated_delivery)return result.estimated_delivery+' · date only';return 'To be confirmed by operations'}
-const LL=point=>[point.longitude,point.latitude];
-function splitLine(coords){const lines=[],line=[];for(const p of coords){if(line.length){const a=line.at(-1);if(Math.abs(p[0]-a[0])>180){const adjusted=p[0]+(p[0]>a[0]?-360:360);if(adjusted===a[0]){line.push([a[0],p[1]]);continue}const edge=adjusted>180?180:-180,lat=a[1]+(p[1]-a[1])*(edge-a[0])/(adjusted-a[0]);line.push([edge,lat]);lines.push([...line]);line.length=0;line.push([-edge,lat])}}line.push(p)}if(line.length>=2)lines.push(line);return {type:'MultiLineString',coordinates:lines}}
-function fit(map,coords){if(!coords.length)return;const bounds=new mapboxgl.LngLatBounds(),first=coords[0][0];coords.forEach(p=>{let lng=p[0];while(lng-first>180)lng-=360;while(lng-first< -180)lng+=360;bounds.extend([lng,p[1]])});map.fitBounds(bounds,{padding:55,maxZoom:coords.length===1?13:16,duration:0})}
-function line(state,coords,road=false){const data={type:'Feature',properties:{},geometry:road?{type:'LineString',coordinates:coords}:splitLine(coords)};if(state.map.getSource('relay-route'))state.map.getSource('relay-route').setData(data);else{state.map.addSource('relay-route',{type:'geojson',data});state.map.addLayer({id:'relay-route',type:'line',source:'relay-route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':road?'#287957':'#8495a6','line-width':road?5:3,'line-opacity':road?.95:.65,'line-dasharray':road?[1,0]:[3,3]}})}state.map.setPaintProperty('relay-route','line-color',road?'#287957':'#8495a6');state.map.setPaintProperty('relay-route','line-width',road?5:3);state.map.setPaintProperty('relay-route','line-opacity',road?.95:.65);state.map.setPaintProperty('relay-route','line-dasharray',road?[1,0]:[3,3])}
-async function roadRoute(config,coords){const key=JSON.stringify(coords);let computation=routeCache.get(key);if(!computation){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);const path=coords.map(p=>p.join(',')).join(';');computation=fetch('https://api.mapbox.com/directions/v5/mapbox/driving/'+path+'?geometries=geojson&overview=full&steps=false&alternatives=false&access_token='+encodeURIComponent(config.mapbox_public_token),{signal:controller.signal,referrerPolicy:'origin'}).then(async r=>{const json=await r.json();if(!r.ok||json.code!=='Ok'||!json.routes?.[0]?.geometry?.coordinates?.length)throw Error('Road routing unavailable');return json.routes[0]}).finally(()=>clearTimeout(timer));routeCache.set(key,computation);if(routeCache.size>40)routeCache.delete(routeCache.keys().next().value);computation.catch(()=>routeCache.delete(key))}return computation}
-async function enhance(host,result,{customer=false}={}){
- const original=host.querySelector('.route-canvas');if(!original)return;const current=result.points.at(-1),info=document.createElement('div');info.className='enhanced-route-info';info.innerHTML=`<div><small><span data-relay-ui>SHIPMENT ARRIVAL ESTIMATE</span></small><strong>${escape(eta(result))}</strong><span>Published by operations · subject to transit/customs conditions</span></div><div><small>LATEST ${customer?'APPROVED':'RECORDED'} LOCATION</small><strong>${escape(current?.location||'No location pin published')}</strong><span>${current?escape(new Date(current.created_at).toLocaleString())+' · not live GPS':'No current position is inferred'}</span></div>${result.route_plan?`<div class="enhanced-route-endpoints"><small><span data-relay-ui>PLANNED ROUTE</span></small><strong>${escape(result.route_plan.origin.label)} → ${escape(result.route_plan.destination.label)}</strong><span>${result.mode==='land'?'Road route when Mapbox routing is available':'Schematic '+escape(result.mode)+' connection · not a road route'}</span></div>`:'<div class="enhanced-route-endpoints"><small><span data-relay-ui>PLANNED ROUTE</span></small><span>Origin/destination map points have not been published.</span></div>'}`;host.insertBefore(info,original);
- const controls=document.createElement('div');controls.className='mapbox-map-switch';controls.innerHTML='<span class="mapbox-map-state" role="status">Checking detailed street map availability…</span><button type="button" class="btn"><span data-relay-ui>Use basic map</span></button>';host.insertBefore(controls,original);const status=controls.querySelector('span'),button=controls.querySelector('button');let state=null;
- button.onclick=()=>{if(!state)return;if(state.failed){status.textContent='Mapbox unavailable · refresh tracking after fixing token, network or WebGL settings';return}const basic=original.hidden;original.hidden=!basic;state.canvas.hidden=basic;button.textContent=basic?'Show street map':'Use basic map';if(!basic)state.map.resize()};
- const config=await window.relayFeatures();if(!host.isConnected)return;if(!config.mapbox_public_token){status.textContent='Basic map · Mapbox street maps are not configured.';button.hidden=true;return}status.textContent='Loading Mapbox street map…';
- const key=(customer?'customer:':'admin:')+(result.shipment_id||host.closest('[id]')?.id||'map');
- try{await window.relayMapboxSDK();if(!host.isConnected)return;state=instances.get(key);
- if(!state){const canvas=document.createElement('div');canvas.className='mapbox-route-map';canvas.setAttribute('aria-label','Detailed street map of the shipment route');const note=document.createElement('div');note.className='mapbox-routing-note';host.insertBefore(canvas,original);const map=new mapboxgl.Map({container:canvas,accessToken:config.mapbox_public_token,style:config.mapbox_style||'mapbox://styles/mapbox/streets-v12',center:[10,15],zoom:2,cooperativeGestures:true,attributionControl:true});state={canvas,note,map,markers:[],fingerprint:'',failed:false,serial:0};state.ready=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Mapbox style did not load')),20000);map.once('load',()=>{clearTimeout(timer);resolve()});map.on('error',event=>{if([401,403].includes(event.error?.status)||!map.isStyleLoaded()){clearTimeout(timer);state.failed=true;if(state.fallback)state.fallback.hidden=false;state.canvas.hidden=true;state.note.textContent='Mapbox map/style unavailable. Check your public token, URL restrictions, account and WebGL. Basic map is shown.';reject(Error('Mapbox style unavailable'))}})});state.ready.catch(()=>{});map.addControl(new mapboxgl.NavigationControl(),'top-right');map.addControl(new mapboxgl.FullscreenControl(),'top-right');instances.set(key,state);if(instances.size>20){const [oldKey,old]=instances.entries().next().value;if(oldKey!==key){old.markers.forEach(m=>m.remove());old.map.remove();old.canvas.remove();instances.delete(oldKey)}}}
- state.host=host;state.fallback=original;host.insertBefore(state.canvas,original);host.insertBefore(state.note,original);if(state.failed)throw Error('Mapbox unavailable');original.hidden=true;state.canvas.hidden=false;state.map.resize();await state.ready;if(!host.isConnected||state.host!==host)return;status.textContent='Mapbox street map · latest location is manually recorded';
- const fingerprint=JSON.stringify([result.route_plan,result.points.map(p=>[p.latitude,p.longitude,p.created_at]),result.mode]);if(state.fingerprint===fingerprint)return;const serial=++state.serial;state.fingerprint=fingerprint;state.markers.forEach(m=>m.remove());state.markers=[];if(state.map.getLayer('relay-route'))state.map.removeLayer('relay-route');if(state.map.getSource('relay-route'))state.map.removeSource('relay-route');
- const coords=[],plan=result.route_plan;
- function marker(p,title,color,glyph,index=null){const element=document.createElement(index===null?'div':'button');element.className='relay-mapbox-pin';element.style.backgroundColor=color;element.textContent=glyph;element.title=title;element.setAttribute('aria-label',title);if(index!==null){element.type='button';element.onclick=()=>state.host.querySelector('[data-route-index="'+index+'"]')?.click()}state.markers.push(new mapboxgl.Marker({element,anchor:'bottom'}).setLngLat(LL(p)).addTo(state.map));coords.push(LL(p))}
- if(plan){marker(plan.origin,'Origin: '+plan.origin.label,'#3c7c9e','A');marker(plan.destination,'Destination: '+plan.destination.label,'#81679e','B')}
- result.points.forEach((p,i)=>marker(p,(i===result.points.length-1?'Latest recorded location: ':'Recorded milestone: ')+(p.location||p.status)+' · '+new Date(p.created_at).toLocaleString(),i===result.points.length-1?'#176d51':'#8aa078',i===result.points.length-1?'●':String(i+1),i));fit(state.map,coords);
- const fallbackLine=plan?[LL(plan.origin),LL(plan.destination)]:result.points.map(LL);if(fallbackLine.length>1)line(state,fallbackLine);
- if(!plan){state.note.textContent='No planned origin/destination pins are configured. Displaying recorded milestones only.';return}
- if(result.mode!=='land'){state.note.textContent='Schematic '+result.mode+' connection only. Mapbox road routing is not used for air, sea or mixed-mode shipments.';return}
- state.note.textContent='Calculating road route. Shipping ETA above remains independent of road travel duration…';const same=(a,b)=>Math.abs(a.latitude-b.latitude)<.000001&&Math.abs(a.longitude-b.longitude)<.000001;const via=current&&!same(current,plan.origin)&&!same(current,plan.destination)?LL(current):null;const waypoints=[LL(plan.origin),...(via?[via]:[]),LL(plan.destination)];const road=await roadRoute(config,waypoints);if(state.serial!==serial||!state.canvas.isConnected)return;line(state,road.geometry.coordinates,true);fit(state.map,[...road.geometry.coordinates,...(current?[LL(current)]:[])]);state.note.textContent='Calculated road route'+(via?' via the latest recorded location':'')+'. '+(road.distance?Math.round(road.distance/1000)+' km. ':'')+(road.duration?Math.ceil(road.duration/60)+' min road travel estimate. ':'')+'Not actual travelled history, a freight/truck suitability guarantee, or the shipment arrival promise. The location pin is not snapped to the road.';
- }catch(error){if(!host.isConnected&&!state?.canvas.isConnected)return;const activeStatus=state?.host?.querySelector('.mapbox-map-state')||status;if(state&&!state.failed&&state.map.isStyleLoaded()){activeStatus.textContent='Mapbox map loaded · road routing unavailable';state.note.textContent='Road routing unavailable. The visible connection is schematic, not a calculated driving route. Check Mapbox token permissions, account and road coverage.'}else{status.textContent='Street map unavailable · basic map shown';original.hidden=false;button.hidden=true;if(state){state.failed=true;state.canvas.hidden=true}}}
+const route=window.RelayRouteMap,baseMap=route.map,baseContent=route.content;
+const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='1.9.4',CDN=`https://cdn.jsdelivr.net/npm/leaflet@${VERSION}/dist/`;
+let leafletPromise,featuresPromise;
+const roadCache=new Map();
+function loadLeaflet(){
+ if(window.L)return Promise.resolve(window.L);
+ if(leafletPromise)return leafletPromise;
+ leafletPromise=new Promise((resolve,reject)=>{
+  let cssReady=false,jsReady=false,settled=false;
+  const timer=setTimeout(()=>finish(Error('Leaflet did not load. Check network access to jsDelivr.')),20000);
+  const finish=error=>{if(settled)return;if(error){settled=true;clearTimeout(timer);reject(error);return}if(cssReady&&jsReady){settled=true;clearTimeout(timer);resolve(window.L)}};
+  const css=document.createElement('link');css.rel='stylesheet';css.href=CDN+'leaflet.css';css.crossOrigin='anonymous';css.onload=()=>{cssReady=true;finish()};css.onerror=()=>finish(Error('Leaflet stylesheet unavailable'));
+  const script=document.createElement('script');script.src=CDN+'leaflet.js';script.crossOrigin='anonymous';script.async=true;script.onload=()=>{jsReady=Boolean(window.L);finish(jsReady?null:Error('Leaflet library unavailable'))};script.onerror=()=>finish(Error('Leaflet could not load'));
+  document.head.append(css,script);
+ });
+ return leafletPromise;
 }
-window.RelayRouteMap.content=function(host,result,options={}){base(host,result,options);enhance(host,result,options)};
+function features(){return featuresPromise||(featuresPromise=fetch('/api/features',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Map configuration unavailable');return r.json()}).catch(()=>({mapbox_public_token:''}))) }
+function roadRoute(token,points){
+ const key=JSON.stringify(points);if(roadCache.has(key))return roadCache.get(key);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000),path=points.map(p=>p[1]+','+p[0]).join(';');
+ const request=fetch('https://api.mapbox.com/directions/v5/mapbox/driving/'+path+'?geometries=geojson&overview=full&steps=false&alternatives=false&access_token='+encodeURIComponent(token),{signal:controller.signal,referrerPolicy:'origin'}).then(async response=>{const data=await response.json();if(!response.ok||data.code!=='Ok'||!data.routes?.[0]?.geometry?.coordinates?.length)throw Error('Road routing unavailable');return data.routes[0]}).finally(()=>clearTimeout(timer));
+ roadCache.set(key,request);if(roadCache.size>30)roadCache.delete(roadCache.keys().next().value);request.catch(()=>roadCache.delete(key));return request;
+}
+function segments(points){
+ const output=[];let line=[];
+ for(const point of points){const next=[Number(point[0]),Number(point[1])];if(line.length){const previous=line.at(-1);if(Math.abs(next[1]-previous[1])>180){const adjusted=next[1]+(next[1]>previous[1]?-360:360),edge=adjusted>180?180:-180,lat=previous[0]+(next[0]-previous[0])*(edge-previous[1])/(adjusted-previous[1]);line.push([lat,edge]);if(line.length>1)output.push(line);line=[ [lat,-edge] ]}}line.push(next)}
+ if(line.length>1)output.push(line);return output;
+}
+function bounds(map,points,initial){
+ const valid=points.filter(p=>Number.isFinite(Number(p.latitude))&&Number.isFinite(Number(p.longitude))).map(p=>[Number(p.latitude),Number(p.longitude)]);
+ if(!valid.length){if(initial&&Number.isFinite(Number(initial.latitude))&&Number.isFinite(Number(initial.longitude))){map.setView([Number(initial.latitude),Number(initial.longitude)],Number(initial.zoom)||15);return}map.setView([15,0],2);return}
+ if(valid.length===1){map.setView(valid[0],12);return}
+ map.fitBounds(window.L.latLngBounds(valid),{padding:[35,35],maxZoom:14});
+}
+function map(host,points,options={}){
+ host.__relayLeaflet?.remove();host.__relayLeaflet=null;
+ const fallback=baseMap(host,points,options),svg=host.querySelector('.route-map-svg'),credit=host.querySelector('.route-map-credit'),status=host.querySelector('.route-map-tools>span');
+ if(!svg)return fallback;
+ const canvas=document.createElement('div');canvas.className='route-leaflet-map';canvas.setAttribute('role','region');canvas.setAttribute('aria-label',options.picker?'Choose a milestone location on the map':'Shipment route map');canvas.hidden=true;svg.after(canvas);
+ let instance=null,markers=[],selectedIndex=null;
+ const getPoints=()=>{const all=[...(options.plan?[options.plan.origin,options.plan.destination]:[]),...points];return all.filter(p=>Number.isFinite(Number(p.latitude))&&Number.isFinite(Number(p.longitude)))};
+ const onSelect=baseSelect=>index=>{selectedIndex=index;baseSelect(index);if(markers[index]){instance?.setView(markers[index].getLatLng(),Math.max(instance.getZoom(),15),{animate:true});markers[index].openPopup()}};
+ const originalSelect=fallback.select;
+ const select=onSelect(originalSelect);
+ const buttons=[...host.querySelectorAll('[data-map]')];
+ const fit=()=>{if(instance)bounds(instance,getPoints(),options.initial)};
+ loadLeaflet().then(async L=>{
+  if(!host.isConnected||!canvas.isConnected)return;
+  instance=L.map(canvas,{zoomControl:false,attributionControl:true,scrollWheelZoom:false,worldCopyJump:true}).setView([15,0],2);
+  const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',crossOrigin:true});
+  const satellite=L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community'});
+  const nauticalPane=instance.createPane('nauticalPane');nauticalPane.style.zIndex='350';nauticalPane.style.filter='grayscale(1)';
+  const nautical=L.tileLayer.wms('https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/exts/MaritimeChartService/WMSServer',{layers:'0,1,2,3,4,5,6,7,8,9,10,11,12',format:'image/png',transparent:false,version:'1.3.0',pane:'nauticalPane',attribution:'<a href="https://nauticalcharts.noaa.gov/" target="_blank" rel="noopener">NOAA nautical charts (U.S. waters)</a>'});
+  L.control.layers({'Street map':tiles,'Satellite':satellite,'Nautical grayscale (U.S.)':nautical},null,{position:'topright',collapsed:true}).addTo(instance);
+  tiles.addTo(instance);L.control.zoom({position:'topright'}).addTo(instance);
+  let loadedTiles=0,failedTiles=0;tiles.on('load',()=>{loadedTiles++});tiles.on('tileerror',()=>{failedTiles++;if(!loadedTiles&&failedTiles>=6)showFallback('Map tiles unavailable · showing the basic map.')});
+  canvas._leafletMap=instance;const lineLayers=[];
+  if(options.plan){const plan=[options.plan.origin,options.plan.destination];L.polyline(segments(plan.map(p=>[p.latitude,p.longitude])),{color:'#8495a6',weight:3,dashArray:'7 7',opacity:.75}).addTo(instance)}
+  if(points.length>1)L.polyline(segments(points.map(p=>[p.latitude,p.longitude])),{color:'#38835e',weight:3,dashArray:'6 6',opacity:.8}).addTo(instance);
+  function pin(point,glyph,color,title){const icon=L.divIcon({className:'relay-leaflet-pin-wrap',html:`<span class="relay-leaflet-pin" style="--pin-color:${color}">${escape(glyph)}</span>`,iconSize:[30,36],iconAnchor:[15,34],popupAnchor:[0,-30]}),marker=L.marker([Number(point.latitude),Number(point.longitude)],{icon,title,keyboard:true}).addTo(instance);marker.on('click',()=>instance.setView(marker.getLatLng(),Math.max(instance.getZoom(),15),{animate:true}));return marker}
+  if(options.plan){pin(options.plan.origin,'A','#3c7c9e','Origin: '+options.plan.origin.label).bindPopup('<strong>Origin</strong><br>'+escape(options.plan.origin.label));pin(options.plan.destination,'B','#81679e','Destination: '+options.plan.destination.label).bindPopup('<strong>Destination</strong><br>'+escape(options.plan.destination.label))}
+  markers=points.map((point,index)=>{const latest=index===points.length-1,label=point.location||point.status||'Milestone',marker=pin(point,latest?'●':String(index+1),latest?'#176d51':'#8aa078',(latest?'Latest recorded location: ':'Recorded milestone: ')+label);marker.bindPopup('<strong>'+escape(label)+'</strong><br>'+escape(String(point.status||'').replaceAll('_',' '))+' · '+escape(new Date(point.created_at).toLocaleString())+'<br>'+Number(point.latitude).toFixed(5)+', '+Number(point.longitude).toFixed(5));marker.on('click',()=>{originalSelect(index);selectedIndex=index});return marker});
+  let pickedMarker=null;instance.on('click',event=>{if(options.picker){const point={latitude:Number(event.latlng.lat.toFixed(5)),longitude:Number(event.latlng.lng.toFixed(5))};if(pickedMarker)pickedMarker.setLatLng(event.latlng);else pickedMarker=L.marker(event.latlng,{icon:L.divIcon({className:'relay-leaflet-pin-wrap',html:'<span class="relay-leaflet-pin" style="--pin-color:#176d51">●</span>',iconSize:[30,36],iconAnchor:[15,34]})}).addTo(instance);options.onPick?.(point)}});
+  if(options.picker){status.textContent='Leaflet street map · click to set coordinates';credit.textContent='© OpenStreetMap contributors · Coordinates are manually selected.';}
+  else{status.textContent='Leaflet street map · recorded locations, not live GPS';credit.textContent='© OpenStreetMap contributors · Route lines are schematic unless road routing is available.';}
+  let activeLayer='street';instance.on('baselayerchange',event=>{if(event.layer===tiles){activeLayer='street';status.textContent=options.picker?'Street map · click to set coordinates':'Leaflet street map · recorded locations, not live GPS';credit.textContent='© OpenStreetMap contributors · '+(options.picker?'Coordinates are manually selected.':'Route lines are schematic unless road routing is available.')}else if(event.layer===satellite){activeLayer='satellite';status.textContent='Satellite imagery · street names may not be shown';credit.textContent='Satellite imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community.'}else if(event.layer===nautical){activeLayer='nautical';status.textContent='NOAA nautical grayscale · U.S. waters · informational only';credit.textContent='NOAA chart data · U.S. coverage only · Not for navigation.'}});
+  canvas.hidden=false;svg.hidden=true;instance.invalidateSize();bounds(instance,getPoints(),options.initial);
+  buttons.forEach(button=>button.onclick=()=>{const action=button.dataset.map;if(action==='in')instance.zoomIn();else if(action==='out')instance.zoomOut();else if(action==='fit')fit();else if(action==='world')instance.setView([15,0],2)});
+  host.__relayLeaflet={remove:()=>{if(instance){instance.remove();instance=null}canvas.remove()}};
+  if(selectedIndex!==null&&markers[selectedIndex]){instance.setView(markers[selectedIndex].getLatLng(),Math.max(instance.getZoom(),15));markers[selectedIndex].openPopup()}
+  if(options.plan&&!options.picker&&points.length&&options.mode==='land'){
+   const config=await features();if(!host.isConnected||!instance)return;
+    if(config.mapbox_public_token){if(activeLayer==='street')status.textContent='Leaflet map · checking road routing…';const current=points.at(-1),same=(a,b)=>Math.abs(Number(a.latitude)-Number(b.latitude))<.000001&&Math.abs(Number(a.longitude)-Number(b.longitude))<.000001,via=current&&!same(current,options.plan.origin)&&!same(current,options.plan.destination)?[Number(current.latitude),Number(current.longitude)]:null,waypoints=[[Number(options.plan.origin.latitude),Number(options.plan.origin.longitude)],...(via?[via]:[]),[Number(options.plan.destination.latitude),Number(options.plan.destination.longitude)]];try{const road=await roadRoute(config.mapbox_public_token,waypoints);if(!host.isConnected||!instance)return;lineLayers.forEach(layer=>layer.remove());const roadLatLngs=road.geometry.coordinates.map(p=>[p[1],p[0]]),line=L.polyline(segments(roadLatLngs),{color:'#287957',weight:5,opacity:.95}).addTo(instance);lineLayers.push(line);bounds(instance,[...getPoints(),...road.geometry.coordinates.map(p=>({latitude:p[1],longitude:p[0]}))]);if(activeLayer==='street'){status.textContent='Leaflet map · road route by Mapbox Directions';credit.textContent='© OpenStreetMap contributors · Road route data © Mapbox';}}catch{if(host.isConnected&&activeLayer==='street')status.textContent='Leaflet map · road routing unavailable; showing recorded locations.'}}
+   else if(activeLayer==='street')status.textContent='Leaflet map · schematic land connection; road routing is not configured.';
+  }
+ }).catch(error=>{if(!host.isConnected)return;showFallback(error.message)});
+ function showFallback(message){if(instance){instance.remove();instance=null}host.__relayLeaflet=null;canvas.hidden=true;svg.hidden=false;canvas.remove();if(status)status.textContent=message;if(credit)credit.textContent='Basic schematic map · Leaflet or map tiles are unavailable.'}
+ return {select};
+}
+function eta(result){if(result.status==='delivered')return 'Delivered · see published milestone';if(result.status==='cancelled')return 'Cancelled · no active ETA';if(result.status==='on_hold')return 'On hold · ETA under review';if(result.estimated_arrival_at){const date=new Date(result.estimated_arrival_at);return (date<new Date()?'Previous estimate: ':'')+date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+' (your timezone)'}if(result.estimated_delivery)return result.estimated_delivery+' · date only';return 'To be confirmed by operations'}
+function content(host,result,options={}){
+ baseContent(host,result,options);
+ const original=host.querySelector('.route-canvas');if(!original)return;
+ const current=result.points.at(-1),info=document.createElement('div');info.className='enhanced-route-info';info.innerHTML=`<div><small><span data-relay-ui>SHIPMENT ARRIVAL ESTIMATE</span></small><strong>${escape(eta(result))}</strong><span>Published by operations · subject to transit/customs conditions</span></div><div><small>LATEST ${options.customer?'APPROVED':'RECORDED'} LOCATION</small><strong>${escape(current?.location||'No location pin published')}</strong><span>${current?escape(new Date(current.created_at).toLocaleString())+' · not live GPS':'No current position is inferred'}</span></div>${result.route_plan?`<div class="enhanced-route-endpoints"><small><span data-relay-ui>PLANNED ROUTE</span></small><strong>${escape(result.route_plan.origin.label)} → ${escape(result.route_plan.destination.label)}</strong><span>${result.mode==='land'?'Leaflet map with optional road routing':'Schematic '+escape(result.mode)+' connection · not a road route'}</span></div>`:'<div class="enhanced-route-endpoints"><small><span data-relay-ui>PLANNED ROUTE</span></small><span>Origin/destination map points have not been published.</span></div>'}`;
+ host.insertBefore(info,original);
+ const controls=document.createElement('div');controls.className='leaflet-map-switch';controls.innerHTML='<span class="leaflet-map-state" role="status">Loading Leaflet street map…</span><button type="button" class="btn"><span data-relay-ui>Use basic map</span></button>';host.insertBefore(controls,original);
+ const status=controls.querySelector('.leaflet-map-state'),button=controls.querySelector('button');let state=null;
+ button.onclick=()=>{const canvas=host.querySelector('.route-leaflet-map'),fallback=host.querySelector('.route-map-svg');if(!canvas||!fallback)return;if(state==='failed'){status.textContent='Leaflet unavailable · showing the basic map';return}const basic=fallback.hidden;fallback.hidden=!basic;canvas.hidden=basic;button.textContent=basic?'Show street map':'Use basic map';if(!basic)canvas._leafletMap?.invalidateSize()};
+ const enhancedHost=host.querySelector('.route-canvas');
+ // The map wrapper updates this status node once Leaflet has loaded.
+ enhancedHost.__leafletStatus=status;
+ const observer=new MutationObserver(()=>{if(!enhancedHost.isConnected){observer.disconnect();return}const canvas=enhancedHost.querySelector('.route-leaflet-map');if(canvas&&!canvas.hidden){state='ready';status.textContent='Leaflet street map loaded · recorded locations only';button.hidden=false}else if(!canvas&&enhancedHost.querySelector('.route-map-svg')&&!enhancedHost.querySelector('.route-map-svg').hidden){state='failed';status.textContent='Leaflet unavailable · basic map shown';button.hidden=true}});
+ observer.observe(enhancedHost,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+}
+route.map=map;route.content=content;
+window.relayFeatures=features;
 })();
 
 
@@ -273,39 +723,557 @@ window.addEventListener('relay:shipment',event=>load(event.detail));
 
 ;
 // /assets/customer.js
-'use strict';
-(()=>{
-const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const label=s=>String(s||'').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
-const paths={plane:'<path d="m22 2-7 20-4-9-9-4L22 2ZM11 13l6-6"/>',ship:'<path d="M5 13V6h14v7M9 6V3h6v3m-3 4v10M2 14l10-4 10 4-4 6H6l-4-6Zm0 8c2-2 4-2 6 0 2-2 4-2 6 0 2-2 4-2 6 0"/>',truck:'<path d="M2 5h12v12H2V5Zm12 5h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3"/>',doc:'<path d="M14 2H5v20h14V7l-5-5Zm0 0v6h5M8 13h8m-8 4h6"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/>',copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3v1"/>'};
-const icon=k=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[k]||paths.globe}</svg>`;
-const modeIcon=m=>icon({land:'truck',sea:'ship',air:'plane'}[m]||'globe');
-let config={},demo=false,reference='',current=null,inFlight=false,toastTimer,refreshTimer;
-function toast(t){$('toast').textContent=t;$('toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.add('hidden'),5000)}
-async function api(path,signal){const r=await fetch('/api'+path,{cache:'no-store',signal:signal||AbortSignal.timeout(20000),credentials:'same-origin'});let d;try{d=await r.json()}catch{throw Error('Tracking is temporarily unavailable. Please try again shortly.')}if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Tracking is temporarily unavailable. Please try again shortly.');return d}
-function normalized(value){let s=value.trim();if(/^https?:\/\//i.test(s)){try{s=new URL(s).searchParams.get('ref')||''}catch{s=''}}if(!s||s.length>100)throw Error('Enter a valid Relay tracking number or private tracking link.');return s}
-function demoRows(){try{const list=JSON.parse(localStorage.getItem('relayGlobalDemoV1')||'null');if(Array.isArray(list)&&list.length)return list}catch{}return window.relayDemoSeed?window.relayDemoSeed():[]}
-function publicCopy(s){return {id:s.id,estimated_arrival_at:s.estimated_arrival_at,category:s.category,status:s.status,mode:s.mode,source:s.source,carrier:s.carrier,origin_country:s.origin_country,destination_country:s.destination_country,estimated_delivery:s.estimated_delivery,updated_at:s.updated_at,events:(s.events||[]).map(e=>({status:e.status,location:e.location,public_note:e.public_note,created_at:e.created_at})),tracking_source:'Sample milestones — demonstration only',carrier_connected:false}}
-async function fetchShipment(ref,signal){if(demo){const s=demoRows().find(s=>String(s.id).toUpperCase()===ref.toUpperCase()||s.tracking_token===ref);if(!s)throw Error('No shipment found. Check the reference or try RLY-DEMO-20481 in demo mode.');return publicCopy(s)}return api('/track/'+encodeURIComponent(ref),signal)}
-function timeLabel(s){const d=new Date(s);return Number.isNaN(d.valueOf())?'Date unavailable':d.toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'})}
-function dateLabel(s,long=false){if(!s)return 'To be confirmed';const d=new Date(s+'T12:00:00');return Number.isNaN(d.valueOf())?'To be confirmed':d.toLocaleDateString('en-GB',{day:'numeric',month:long?'long':'short',year:'numeric'})}
-function etaInfo(s){if(s.status==='delivered')return {title:'Journey complete',value:'Delivered',explain:'Delivery has been recorded by Relay operations. See the latest milestone for details.'};if(s.status==='cancelled')return {title:'Shipment cancelled',value:'Cancelled',explain:'No arrival estimate is active for this shipment. Contact your sender or Relay shipping contact for assistance.'};if(s.status==='on_hold')return {title:'Delivery estimate',value:'Under review',explain:'Your shipment is on hold. Any previous estimate may change. Please check the latest milestone or contact your shipping contact.'};if(s.estimated_arrival_at){const passed=new Date(s.estimated_arrival_at)<new Date();return {title:passed?'Previous arrival estimate':'Estimated arrival',value:timeLabel(s.estimated_arrival_at),explain:passed?'This published estimate has passed. Await a revised estimate from operations.':'Published by Relay operations. Displayed in your local timezone; not a guarantee or a Mapbox driving-time estimate.'}}if(!s.estimated_delivery)return {title:'Estimated arrival',value:'To be confirmed',explain:'An arrival estimate has not yet been published. Please check back for an update.'};const today=new Date(),localDay=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');const passed=s.estimated_delivery<localDay;return {title:passed?'Previous arrival estimate':'Estimated arrival',value:dateLabel(s.estimated_delivery),explain:passed?'This estimate has passed. A revised arrival date has not been published. Contact your sender or Relay shipping contact.':'Provided by Relay operations. Transit, customs and delivery conditions may change this estimate.'}}
-function badge(s){return `<span class="badge ${esc(s)}"><span data-relay-enum>${esc(label(s))}</span></span>`}
-function supportMarkup(s){const href=config.support_email?'mailto:'+encodeURIComponent(config.support_email)+'?subject='+encodeURIComponent('Shipment enquiry — '+s.id):'/#support';return `<section class="support-card"><h3>${icon('help')} &nbsp; A little help along the way?</h3><p>Have a question about this delivery? Keep your tracking reference handy and contact ${config.support_email?'Relay support':'your sender or Relay shipping contact'}.</p><a href="${esc(href)}">${config.support_email?'Contact Relay support':'Visit the help center'} ↗</a></section>`}
-function trackingHTML(s){const eta=etaInfo(s),history=[...(s.events||[])].reverse();const completed={booked:1,picked_up:2,at_origin:2,in_transit:3,customs_clearance:3,out_for_delivery:4,delivered:5}[s.status]||1;return `<div class="track-layout"><section class="panel"><div class="shipment-header"><div><div class="overline"><span data-relay-ui>YOUR SHIPMENT</span></div><h2>${esc(s.id)}</h2></div>${badge(s.status)}</div><div class="route-summary"><div class="country-label"><small><span data-relay-ui>FROM</span></small>${esc(s.origin_country)}</div><div class="route-connector">${modeIcon(s.mode)}</div><div class="country-label end"><small><span data-relay-ui>TO</span></small>${esc(s.destination_country)}</div></div><div class="milestone-bar" aria-hidden="true">${Array.from({length:5},(_,i)=>`<span class="${i<completed?'complete':''}"></span>`).join('')}</div><div class="shipment-context"><span>${modeIcon(s.mode)} ${esc(label(s.mode))} shipping</span><span>${icon('globe')} ${s.source==='partner'?'Carrier partner':'Relay network'}</span></div><div class="timeline-head"><h3><span data-relay-ui>Your shipment journey</span></h3><small><span data-relay-ui>Latest update first</span></small></div><div class="timeline-list">${history.length?history.map(e=>`<article class="event"><div class="event-top"><h4><span data-relay-enum>${esc(label(e.status))}</span></h4><time datetime="${esc(e.created_at)}">${esc(timeLabel(e.created_at))}</time></div>${e.location?`<div class="event-location">${esc(e.location)}</div>`:''}${e.public_note?`<p>${esc(e.public_note)}</p>`:''}</article>`).join(''):'<article class="event"><h4><span data-relay-ui>No milestones published yet.</span></h4></article>'}</div><div class="timeline-foot"><span>${demo?'Sample milestones · not actual shipping activity':'Milestones published by Relay operations · not GPS'}</span><span id="refreshStatus"><span data-relay-ui>Refreshes every 15 seconds</span></span></div></section><aside class="track-sidebar"><section class="panel sidebar-panel"><div class="eta-icon">${icon('calendar')}</div><span class="eta-label" data-relay-ui>${esc(eta.title)}</span><div class="eta-day" data-relay-ui>${esc(eta.value)}</div><p class="eta-explain">${esc(eta.explain)}</p><hr class="sidebar-divider"><div class="sidebar-meta"><span><span data-relay-ui>Shipping method</span></span><strong><span data-relay-enum>${esc(label(s.mode))}</span></strong></div><div class="sidebar-meta"><span><span data-relay-ui>Last shipment update</span></span><strong>${esc(timeLabel(s.updated_at))}</strong></div>${s.source==='partner'?`<div class="sidebar-meta"><span><span data-relay-ui>Carrier reference</span></span><strong>${esc(s.carrier||'Partner carrier')}</strong></div><p class="small-note" style="font-size:10px;color:#97a387;line-height:1.8">Carrier automation is not connected. Relay operations publishes updates manually.</p>`:''}<hr class="sidebar-divider"><a class="button" href="/receipt?ref=${encodeURIComponent(reference)}">${icon('doc')} Shipment summary ↗</a><button class="button ghost" id="copyTracking">${icon('copy')} Copy tracking link</button><button class="button ghost" id="refreshTracking">${icon('refresh')} Refresh tracking</button><p class="sidebar-note"><span data-relay-ui>No account needed. Share this reference only with people you trust.</span></p></section>${supportMarkup(s)}</aside></div>`}
-function bindTracking(){const copy=$('copyTracking');if(copy)copy.onclick=async()=>{const url=location.origin+'/track?ref='+encodeURIComponent(reference);try{await navigator.clipboard.writeText(url);toast('Private tracking link copied.')}catch{toast('Copy the current page address to share this tracking result.')}};const refresh=$('refreshTracking');if(refresh)refresh.onclick=()=>loadTracking(true)}
-function showError(message,stale=false){const e=$('trackingError');if(e){e.textContent=stale?'We couldn’t refresh this shipment. The details below may be out of date. '+message:message;e.classList.remove('hidden')}}
-function clearError(){$('trackingError')?.classList.add('hidden')}
-async function loadTracking(background=false){if(!reference||inFlight||background&&document.hidden)return;inFlight=true;const requested=reference;const button=$('trackSubmit');if(button&&!background){button.disabled=true;button.textContent='Tracking…'}clearError();try{const s=await fetchShipment(requested);if(requested!==reference)return;current=s;const retainedMap=$('customerRoute');if(retainedMap)retainedMap.remove();$('trackingResult').innerHTML=trackingHTML(s);if(retainedMap&&retainedMap.dataset.shipmentReference===requested)$('trackingResult').append(retainedMap);bindTracking();window.relayPaymentContext={reference,shipment:s,demo};window.dispatchEvent(new CustomEvent('relay:shipment',{detail:window.relayPaymentContext}));history.replaceState(null,'','/track?ref='+encodeURIComponent(reference));document.title=label(s.status)+' · '+s.id+' — Relay'}catch(e){if(requested!==reference)return;showError(e.message,Boolean(background&&current));if(!background){current=null;$('trackingResult').innerHTML='<section class="tracking-empty"><div class="round-icon">'+icon('help')+'</div><h2>Let’s double-check that reference.</h2><p>Use the reference exactly as it appears in your confirmation, or paste your private tracking link. If you still need help, contact your sender.</p><a href="/#support" class="button ghost">Visit the help center ↗</a></section>'}else if($('refreshStatus'))$('refreshStatus').textContent='Refresh unavailable · information may be stale'}finally{inFlight=false;if(button&&!background){button.disabled=false;button.innerHTML='Track ↗'}}}
-function receiptHTML(s){const eta=etaInfo(s);return `<div class="receipt-title"><div><a class="brand" href="/"><span class="brand-mark">↗</span><span>relay<span class="brand-dot">.</span></span></a><p style="margin-top:10px">Global logistics · Land, sea and air</p></div><div><h1><span data-relay-ui>Shipment summary</span></h1><div class="receipt-id">${esc(s.id)}</div></div></div><div class="receipt-grid"><div><label><span data-relay-ui>Origin</span></label><strong>${esc(s.origin_country)}</strong></div><div><label><span data-relay-ui>Destination</span></label><strong>${esc(s.destination_country)}</strong></div><div><label><span data-relay-ui>Shipping method</span></label><strong><span data-relay-enum>${esc(label(s.mode))}</span></strong></div><div><label><span data-relay-ui>Shipment status</span></label><strong><span data-relay-enum>${esc(label(s.status))}</span></strong></div><div><label>${esc(eta.title)}</label><strong>${esc(eta.value)}</strong></div><div><label><span data-relay-ui>Last shipment update</span></label><strong>${esc(timeLabel(s.updated_at))}</strong></div></div><p style="font-size:11px;line-height:1.9">${esc(eta.explain)}</p><h3 style="font-size:14px;margin-top:30px"><span data-relay-ui>Published tracking milestones</span></h3><table><thead><tr><th><span data-relay-ui>DATE & TIME</span></th><th><span data-relay-ui>MILESTONE</span></th><th><span data-relay-ui>PUBLIC LOCATION / UPDATE</span></th></tr></thead><tbody>${(s.events||[]).map(e=>`<tr><td>${esc(timeLabel(e.created_at))}</td><td><span data-relay-enum>${esc(label(e.status))}</span></td><td>${esc(e.location||'—')}${e.public_note?`<small>${esc(e.public_note)}</small>`:''}</td></tr>`).join('')}</tbody></table><div class="receipt-disclaimer"><strong>Shipment information only.</strong> This summary is not an invoice, payment receipt, bill of lading or proof of delivery. It includes only public tracking information, not recipient contact details or full addresses. Arrival dates are estimates, not guarantees.<br>Generated in your browser: ${esc(timeLabel(new Date().toISOString()))}.${demo?'<br><strong>DEMO DOCUMENT — sample shipment data only.</strong>':''}</div>`}
-async function receipt(){try{const value=new URLSearchParams(location.search).get('ref')||'';reference=normalized(value);const s=await fetchShipment(reference);current=s;$('receiptResult').innerHTML=receiptHTML(s);$('backToTracking').href='/track?ref='+encodeURIComponent(reference);$('printSummary').disabled=false;$('printSummary').onclick=()=>window.print()}catch(e){showError(e.message);$('receiptResult').innerHTML='<h2 style="font-size:23px">No shipment summary available.</h2><p style="font-size:12px">Open your shipment’s tracking page, then choose “Shipment summary.”</p>';}}
-async function init(){const page=document.body.dataset.page;try{config=await api('/config');demo=Boolean(config.demo_available);if(demo){$('environment').classList.add('visible');if($('demoHint'))$('demoHint').hidden=false}if(config.support_email&&$('supportContact'))$('supportContact').innerHTML='<a class="button ghost" href="mailto:'+esc(encodeURIComponent(config.support_email))+'">Contact Relay support ↗</a>'}catch{if(page!=='home')showError('We couldn’t check service availability. Please try again shortly.')}
-const demoFill=$('demoFill');if(demoFill)demoFill.onclick=()=>{$('trackingReference').value='RLY-DEMO-20481';$('trackingReference').focus()};
-if(page==='home'){$('homeTrack').onsubmit=e=>{e.preventDefault();try{const ref=normalized($('trackingReference').value);location.href='/track?ref='+encodeURIComponent(ref)}catch(e){toast(e.message)}};return}
-if(page==='receipt'){await receipt();return}
-$('trackingForm').onsubmit=async e=>{e.preventDefault();try{const next=normalized($('trackingReference').value);if(inFlight){toast('Please wait for the current tracking request to finish.');return}reference=next;current=null;await loadTracking(false)}catch(e){showError(e.message)}};
-const ref=new URLSearchParams(location.search).get('ref');if(ref){$('trackingReference').value=ref;try{reference=normalized(ref);$('trackingResult').innerHTML='<div class="panel skeleton" role="status" aria-label="Loading shipment"><div class="loading-pulse"></div><div class="loading-pulse"></div><div class="loading-pulse"></div></div>';await loadTracking()}catch(e){showError(e.message);$('trackingResult').innerHTML=''}}
-refreshTimer=setInterval(()=>{if(current)loadTracking(true)},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&reference&&current)loadTracking(true)});window.addEventListener('pagehide',()=>clearInterval(refreshTimer));
-}
-init();
+"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id),
+    esc = (s) =>
+      String(s ?? "").replace(
+        /[&<>"']/g,
+        (c) =>
+          ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          })[c],
+      );
+  const label = (s) =>
+    String(s || "")
+      .replaceAll("_", " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  const paths = {
+    plane: '<path d="m22 2-7 20-4-9-9-4L22 2ZM11 13l6-6"/>',
+    ship: '<path d="M5 13V6h14v7M9 6V3h6v3m-3 4v10M2 14l10-4 10 4-4 6H6l-4-6Zm0 8c2-2 4-2 6 0 2-2 4-2 6 0 2-2 4-2 6 0"/>',
+    truck:
+      '<path d="M2 5h12v12H2V5Zm12 5h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+    globe:
+      '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+    calendar:
+      '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3"/>',
+    doc: '<path d="M14 2H5v20h14V7l-5-5Zm0 0v6h5M8 13h8m-8 4h6"/>',
+    refresh:
+      '<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/>',
+    copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3v1"/>',
+  };
+  const icon = (k) =>
+    `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[k] || paths.globe}</svg>`;
+  const modeIcon = (m) =>
+    icon({ land: "truck", sea: "ship", air: "plane" }[m] || "globe");
+  let config = {},
+    demo = false,
+    reference = "",
+    current = null,
+    inFlight = false,
+    toastTimer,
+    refreshTimer;
+  function toast(t) {
+    $("toast").textContent = t;
+    $("toast").classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 5000);
+  }
+  async function api(path, signal) {
+    const r = await fetch("/api" + path, {
+      cache: "no-store",
+      signal: signal || AbortSignal.timeout(20000),
+      credentials: "same-origin",
+    });
+    let d;
+    try {
+      d = await r.json();
+    } catch {
+      throw Error(
+        "Tracking is temporarily unavailable. Please try again shortly.",
+      );
+    }
+    if (!r.ok)
+      throw Error(
+        typeof d.detail === "string"
+          ? d.detail
+          : "Tracking is temporarily unavailable. Please try again shortly.",
+      );
+    return d;
+  }
+  function normalized(value) {
+    let s = value.trim();
+    if (/^https?:\/\//i.test(s)) {
+      try {
+        s = new URL(s).searchParams.get("ref") || "";
+      } catch {
+        s = "";
+      }
+    }
+    if (!s || s.length > 100)
+      throw Error(
+        "Enter a valid Relay tracking number or private tracking link.",
+      );
+    return s;
+  }
+  function demoRows() {
+    try {
+      const list = JSON.parse(
+        localStorage.getItem("relayGlobalDemoV1") || "null",
+      );
+      if (Array.isArray(list) && list.length) return list;
+    } catch {}
+    return window.relayDemoSeed ? window.relayDemoSeed() : [];
+  }
+  function publicCopy(s) {
+    return {
+      id: s.id,
+      estimated_arrival_at: s.estimated_arrival_at,
+      category: s.category,
+      status: s.status,
+      mode: s.mode,
+      source: s.source,
+      carrier: s.carrier,
+      origin_country: s.origin_country,
+      destination_country: s.destination_country,
+      estimated_delivery: s.estimated_delivery,
+      updated_at: s.updated_at,
+      events: (s.events || []).map((e) => ({
+        status: e.status,
+        location: e.location,
+        public_note: e.public_note,
+        created_at: e.created_at,
+      })),
+      tracking_source: "Sample milestones — demonstration only",
+      carrier_connected: false,
+    };
+  }
+  async function fetchShipment(ref, signal) {
+    if (demo) {
+      const s = demoRows().find(
+        (s) =>
+          String(s.id).toUpperCase() === ref.toUpperCase() ||
+          s.tracking_token === ref,
+      );
+      if (!s)
+        throw Error(
+          "No shipment found. Check the reference or try RLY-DEMO-20481 in demo mode.",
+        );
+      return publicCopy(s);
+    }
+    return api("/track/" + encodeURIComponent(ref), signal);
+  }
+  function timeLabel(s) {
+    const d = new Date(s);
+    return Number.isNaN(d.valueOf())
+      ? "Date unavailable"
+      : d.toLocaleString(undefined, {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZoneName: "short",
+        });
+  }
+  function dateLabel(s, long = false) {
+    if (!s) return "To be confirmed";
+    const d = new Date(s + "T12:00:00");
+    return Number.isNaN(d.valueOf())
+      ? "To be confirmed"
+      : d.toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: long ? "long" : "short",
+          year: "numeric",
+        });
+  }
+  function etaInfo(s) {
+    if (s.status === "delivered")
+      return {
+        title: "Journey complete",
+        value: "Delivered",
+        explain:
+          "Delivery has been recorded by Relay operations. See the latest milestone for details.",
+      };
+    if (s.status === "cancelled")
+      return {
+        title: "Shipment cancelled",
+        value: "Cancelled",
+        explain:
+          "No arrival estimate is active for this shipment. Contact your sender or Relay shipping contact for assistance.",
+      };
+    if (s.status === "on_hold")
+      return {
+        title: "Delivery estimate",
+        value: "Under review",
+        explain:
+          "Your shipment is on hold. Any previous estimate may change. Please check the latest milestone or contact your shipping contact.",
+      };
+    if (s.estimated_arrival_at) {
+      const passed = new Date(s.estimated_arrival_at) < new Date();
+      return {
+        title: passed ? "Previous arrival estimate" : "Estimated arrival",
+        value: timeLabel(s.estimated_arrival_at),
+        explain: passed
+          ? "This published estimate has passed. Await a revised estimate from operations."
+          : "Published by Relay operations. Displayed in your local timezone; not a guarantee or a Mapbox driving-time estimate.",
+      };
+    }
+    if (!s.estimated_delivery)
+      return {
+        title: "Estimated arrival",
+        value: "To be confirmed",
+        explain:
+          "An arrival estimate has not yet been published. Please check back for an update.",
+      };
+    const today = new Date(),
+      localDay = [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, "0"),
+        String(today.getDate()).padStart(2, "0"),
+      ].join("-");
+    const passed = s.estimated_delivery < localDay;
+    return {
+      title: passed ? "Previous arrival estimate" : "Estimated arrival",
+      value: dateLabel(s.estimated_delivery),
+      explain: passed
+        ? "This estimate has passed. A revised arrival date has not been published. Contact your sender or Relay shipping contact."
+        : "Provided by Relay operations. Transit, customs and delivery conditions may change this estimate.",
+    };
+  }
+  function badge(s) {
+    return `<span class="badge ${esc(s)}"><span data-relay-enum>${esc(label(s))}</span></span>`;
+  }
+  function supportMarkup(s) {
+    const href = config.support_email
+      ? "mailto:" +
+        encodeURIComponent(config.support_email) +
+        "?subject=" +
+        encodeURIComponent("Shipment enquiry — " + s.id)
+      : "/#support";
+    return `<section class="support-card"><h3>${icon("help")} &nbsp; A little help along the way?</h3><p>Have a question about this delivery? Keep your tracking reference handy and contact ${config.support_email ? "Relay support" : "your sender or Relay shipping contact"}.</p><a href="${esc(href)}">${config.support_email ? "Contact Relay support" : "Visit the help center"} ↗</a></section>`;
+  }
+  function trackingHTML(s) {
+    const eta = etaInfo(s),
+      history = [...(s.events || [])].reverse();
+    const completed =
+      {
+        booked: 1,
+        picked_up: 2,
+        at_origin: 2,
+        in_transit: 3,
+        customs_clearance: 3,
+        out_for_delivery: 4,
+        delivered: 5,
+      }[s.status] || 1;
+    return `<div class="track-layout"><section class="panel"><div class="shipment-header"><div><div class="overline"><span data-relay-ui>YOUR SHIPMENT</span></div><h2>${esc(s.id)}</h2></div>${badge(s.status)}</div><div class="route-summary"><div class="country-label"><small><span data-relay-ui>FROM</span></small>${esc(s.origin_country)}</div><div class="route-connector">${modeIcon(s.mode)}</div><div class="country-label end"><small><span data-relay-ui>TO</span></small>${esc(s.destination_country)}</div></div><div class="milestone-bar" aria-hidden="true">${Array.from({ length: 5 }, (_, i) => `<span class="${i < completed ? "complete" : ""}"></span>`).join("")}</div><div class="shipment-context"><span>${modeIcon(s.mode)} ${esc(label(s.mode))} shipping</span><span>${icon("globe")} ${s.source === "partner" ? "Carrier partner" : "Relay network"}</span></div><div class="timeline-head"><h3><span data-relay-ui>Your shipment journey</span></h3><small><span data-relay-ui>Latest update first</span></small></div><div class="timeline-list">${history.length ? history.map((e) => `<article class="event"><div class="event-top"><h4><span data-relay-enum>${esc(label(e.status))}</span></h4><time datetime="${esc(e.created_at)}">${esc(timeLabel(e.created_at))}</time></div>${e.location ? `<div class="event-location">${esc(e.location)}</div>` : ""}${e.public_note ? `<p>${esc(e.public_note)}</p>` : ""}</article>`).join("") : '<article class="event"><h4><span data-relay-ui>No milestones published yet.</span></h4></article>'}</div><div class="timeline-foot"><span>${demo ? "Sample milestones · not actual shipping activity" : "Milestones published by Relay operations · not GPS"}</span><span id="refreshStatus"><span data-relay-ui>Refreshes every 15 seconds</span></span></div></section><aside class="track-sidebar"><section class="panel sidebar-panel"><div class="eta-icon">${icon("calendar")}</div><span class="eta-label" data-relay-ui>${esc(eta.title)}</span><div class="eta-day" data-relay-ui>${esc(eta.value)}</div><p class="eta-explain">${esc(eta.explain)}</p><hr class="sidebar-divider"><div class="sidebar-meta"><span><span data-relay-ui>Shipping method</span></span><strong><span data-relay-enum>${esc(label(s.mode))}</span></strong></div><div class="sidebar-meta"><span><span data-relay-ui>Last shipment update</span></span><strong>${esc(timeLabel(s.updated_at))}</strong></div>${s.source === "partner" ? `<div class="sidebar-meta"><span><span data-relay-ui>Carrier reference</span></span><strong>${esc(s.carrier || "Partner carrier")}</strong></div><p class="small-note" style="font-size:10px;color:#97a387;line-height:1.8">Carrier automation is not connected. Relay operations publishes updates manually.</p>` : ""}<hr class="sidebar-divider"><a class="button" href="/receipt?ref=${encodeURIComponent(reference)}">${icon("doc")} Shipment summary ↗</a><button class="button ghost" id="copyTracking">${icon("copy")} Copy tracking link</button><button class="button ghost" id="refreshTracking">${icon("refresh")} Refresh tracking</button><p class="sidebar-note"><span data-relay-ui>No account needed. Share this reference only with people you trust.</span></p></section>${supportMarkup(s)}</aside></div>`;
+  }
+  function bindTracking() {
+    const copy = $("copyTracking");
+    if (copy)
+      copy.onclick = async () => {
+        const url =
+          location.origin + "/track?ref=" + encodeURIComponent(reference);
+        try {
+          await navigator.clipboard.writeText(url);
+          toast("Private tracking link copied.");
+        } catch {
+          toast("Copy the current page address to share this tracking result.");
+        }
+      };
+    const refresh = $("refreshTracking");
+    if (refresh) refresh.onclick = () => loadTracking(true);
+  }
+  function showError(message, stale = false) {
+    const e = $("trackingError");
+    if (e) {
+      e.textContent = stale
+        ? "We couldn’t refresh this shipment. The details below may be out of date. " +
+          message
+        : message;
+      e.classList.remove("hidden");
+    }
+  }
+  function clearError() {
+    $("trackingError")?.classList.add("hidden");
+  }
+  async function loadTracking(background = false) {
+    if (!reference || inFlight || (background && document.hidden)) return;
+    inFlight = true;
+    const requested = reference;
+    const button = $("trackSubmit");
+    if (button && !background) {
+      button.disabled = true;
+      button.textContent = "Tracking…";
+    }
+    clearError();
+    try {
+      const s = await fetchShipment(requested);
+      if (requested !== reference) return;
+      current = s;
+      const retainedMap = $("customerRoute"),
+        retainedPayments = $("customerPayments");
+      if (retainedMap) retainedMap.remove();
+      if (retainedPayments) retainedPayments.remove();
+      $("trackingResult").innerHTML = trackingHTML(s);
+      if (retainedMap && retainedMap.dataset.shipmentReference === requested)
+        $("trackingResult").append(retainedMap);
+      if (
+        retainedPayments &&
+        retainedPayments.dataset.shipmentReference === requested
+      )
+        $("trackingResult").insertBefore(
+          retainedPayments,
+          retainedMap?.isConnected ? retainedMap : null,
+        );
+      bindTracking();
+      window.relayPaymentContext = { reference, shipment: s, demo };
+      window.dispatchEvent(
+        new CustomEvent("relay:shipment", {
+          detail: window.relayPaymentContext,
+        }),
+      );
+      history.replaceState(
+        null,
+        "",
+        "/track?ref=" + encodeURIComponent(reference),
+      );
+      document.title = label(s.status) + " · " + s.id + " — Relay";
+    } catch (e) {
+      if (requested !== reference) return;
+      showError(e.message, Boolean(background && current));
+      if (!background) {
+        current = null;
+        $("trackingResult").innerHTML =
+          '<section class="tracking-empty"><div class="round-icon">' +
+          icon("help") +
+          '</div><h2>Let’s double-check that reference.</h2><p>Use the reference exactly as it appears in your confirmation, or paste your private tracking link. If you still need help, contact your sender.</p><a href="/#support" class="button ghost">Visit the help center ↗</a></section>';
+      } else if ($("refreshStatus"))
+        $("refreshStatus").textContent =
+          "Refresh unavailable · information may be stale";
+    } finally {
+      inFlight = false;
+      if (button && !background) {
+        button.disabled = false;
+        button.innerHTML = "Track ↗";
+      }
+    }
+  }
+  function receiptHTML(s) {
+    const eta = etaInfo(s);
+    return `<div class="receipt-title"><div><a class="brand" href="/"><span class="brand-mark">↗</span><span>relay<span class="brand-dot">.</span></span></a><p style="margin-top:10px">Global logistics · Land, sea and air</p></div><div><h1><span data-relay-ui>Shipment summary</span></h1><div class="receipt-id">${esc(s.id)}</div></div></div><div class="receipt-grid"><div><label><span data-relay-ui>Origin</span></label><strong>${esc(s.origin_country)}</strong></div><div><label><span data-relay-ui>Destination</span></label><strong>${esc(s.destination_country)}</strong></div><div><label><span data-relay-ui>Shipping method</span></label><strong><span data-relay-enum>${esc(label(s.mode))}</span></strong></div><div><label><span data-relay-ui>Shipment status</span></label><strong><span data-relay-enum>${esc(label(s.status))}</span></strong></div><div><label>${esc(eta.title)}</label><strong>${esc(eta.value)}</strong></div><div><label><span data-relay-ui>Last shipment update</span></label><strong>${esc(timeLabel(s.updated_at))}</strong></div></div><p style="font-size:11px;line-height:1.9">${esc(eta.explain)}</p><h3 style="font-size:14px;margin-top:30px"><span data-relay-ui>Published tracking milestones</span></h3><table><thead><tr><th><span data-relay-ui>DATE & TIME</span></th><th><span data-relay-ui>MILESTONE</span></th><th><span data-relay-ui>PUBLIC LOCATION / UPDATE</span></th></tr></thead><tbody>${(s.events || []).map((e) => `<tr><td>${esc(timeLabel(e.created_at))}</td><td><span data-relay-enum>${esc(label(e.status))}</span></td><td>${esc(e.location || "—")}${e.public_note ? `<small>${esc(e.public_note)}</small>` : ""}</td></tr>`).join("")}</tbody></table><div class="receipt-disclaimer"><strong>Shipment information only.</strong> This summary is not an invoice, payment receipt, bill of lading or proof of delivery. It includes only public tracking information, not recipient contact details or full addresses. Arrival dates are estimates, not guarantees.<br>Generated in your browser: ${esc(timeLabel(new Date().toISOString()))}.${demo ? "<br><strong>DEMO DOCUMENT — sample shipment data only.</strong>" : ""}</div>`;
+  }
+  async function receipt() {
+    try {
+      const value = new URLSearchParams(location.search).get("ref") || "";
+      reference = normalized(value);
+      const s = await fetchShipment(reference);
+      current = s;
+      $("receiptResult").innerHTML = receiptHTML(s);
+      $("backToTracking").href = "/track?ref=" + encodeURIComponent(reference);
+      $("printSummary").disabled = false;
+      $("printSummary").onclick = () => window.print();
+    } catch (e) {
+      showError(e.message);
+      $("receiptResult").innerHTML =
+        '<h2 style="font-size:23px">No shipment summary available.</h2><p style="font-size:12px">Open your shipment’s tracking page, then choose “Shipment summary.”</p>';
+    }
+  }
+  async function init() {
+    const page = document.body.dataset.page;
+    try {
+      config = await api("/config");
+      demo = Boolean(config.demo_available);
+      if (demo) {
+        $("environment").classList.add("visible");
+        if ($("demoHint")) $("demoHint").hidden = false;
+      }
+      if (config.support_email && $("supportContact"))
+        $("supportContact").innerHTML =
+          '<a class="button ghost" href="mailto:' +
+          esc(encodeURIComponent(config.support_email)) +
+          '">Contact Relay support ↗</a>';
+    } catch {
+      if (page !== "home")
+        showError(
+          "We couldn’t check service availability. Please try again shortly.",
+        );
+    }
+    const demoFill = $("demoFill");
+    if (demoFill)
+      demoFill.onclick = () => {
+        $("trackingReference").value = "RLY-DEMO-20481";
+        $("trackingReference").focus();
+      };
+    if (page === "home") {
+      $("homeTrack").onsubmit = (e) => {
+        e.preventDefault();
+        try {
+          const ref = normalized($("trackingReference").value);
+          location.href = "/track?ref=" + encodeURIComponent(ref);
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+      return;
+    }
+    if (page === "receipt") {
+      await receipt();
+      return;
+    }
+    $("trackingForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const next = normalized($("trackingReference").value);
+        if (inFlight) {
+          toast("Please wait for the current tracking request to finish.");
+          return;
+        }
+        reference = next;
+        current = null;
+        await loadTracking(false);
+      } catch (e) {
+        showError(e.message);
+      }
+    };
+    const ref = new URLSearchParams(location.search).get("ref");
+    if (ref) {
+      $("trackingReference").value = ref;
+      try {
+        reference = normalized(ref);
+        $("trackingResult").innerHTML =
+          '<div class="panel skeleton" role="status" aria-label="Loading shipment"><div class="loading-pulse"></div><div class="loading-pulse"></div><div class="loading-pulse"></div></div>';
+        await loadTracking();
+      } catch (e) {
+        showError(e.message);
+        $("trackingResult").innerHTML = "";
+      }
+    }
+    refreshTimer = setInterval(() => {
+      if (current) loadTracking(true);
+    }, 15000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && reference && current) loadTracking(true);
+    });
+    window.addEventListener("pagehide", () => clearInterval(refreshTimer));
+  }
+  init();
+})();
+
+
+;
+// /assets/public-menu.js
+"use strict";
+(() => {
+  const button = document.getElementById("publicMenuToggle"),
+    panel = document.getElementById("publicMobileNav");
+  if (!button || !panel) return;
+  const T = (text) => window.RelayI18n?.t(text) || text;
+  const heading = document.createElement("div");
+  heading.className = "public-drawer-heading";
+  const title = document.createElement("span");
+  title.textContent = "Navigation";
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.className = "public-drawer-close";
+  closeButton.setAttribute("aria-label", T("Close navigation"));
+  closeButton.textContent = "×";
+  heading.append(title, closeButton);
+  panel.prepend(heading);
+  const backdrop = document.createElement("div");
+  backdrop.className = "public-menu-backdrop";
+  backdrop.hidden = true;
+  backdrop.setAttribute("aria-hidden", "true");
+  panel.parentElement.append(backdrop);
+  let timer,
+    inerted = [];
+  const isOpen = () => button.getAttribute("aria-expanded") === "true";
+  function lock() {
+    let node = panel;
+    while (
+      node.parentElement &&
+      node.parentElement !== document.documentElement
+    ) {
+      for (const sibling of node.parentElement.children) {
+        if (
+          sibling !== node &&
+          sibling !== backdrop &&
+          !["SCRIPT", "STYLE", "LINK"].includes(sibling.tagName)
+        ) {
+          inerted.push([sibling, sibling.inert]);
+          sibling.inert = true;
+        }
+      }
+      node = node.parentElement;
+    }
+  }
+  function close(returnFocus = false) {
+    const wasOpen = isOpen();
+    clearTimeout(timer);
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-label", T("Open navigation"));
+    panel.classList.remove("is-open");
+    backdrop.classList.remove("is-open");
+    panel.inert = true;
+    panel.removeAttribute("aria-modal");
+    panel.removeAttribute("role");
+    document.body.classList.remove("public-drawer-open");
+    for (const [node, previous] of inerted) node.inert = previous;
+    inerted = [];
+    const hide = () => {
+      panel.hidden = true;
+      backdrop.hidden = true;
+    };
+    if (!wasOpen || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      hide();
+    else timer = setTimeout(hide, 240);
+    if (returnFocus && wasOpen) button.focus();
+  }
+  function open() {
+    clearTimeout(timer);
+    panel.hidden = false;
+    panel.inert = false;
+    backdrop.hidden = false;
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-modal", "true");
+    button.setAttribute("aria-expanded", "true");
+    button.setAttribute("aria-label", T("Close navigation"));
+    lock();
+    document.body.classList.add("public-drawer-open");
+    void panel.offsetWidth;
+    panel.classList.add("is-open");
+    backdrop.classList.add("is-open");
+    closeButton.focus();
+  }
+  button.addEventListener("click", () => (isOpen() ? close(true) : open()));
+  closeButton.addEventListener("click", () => close(true));
+  backdrop.addEventListener("click", () => close(true));
+  document.addEventListener("keydown", (event) => {
+    if (!isOpen()) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close(true);
+    } else if (event.key === "Tab") {
+      const items = [
+        ...panel.querySelectorAll("a[href],button:not([disabled])"),
+      ];
+      const first = items[0],
+        last = items.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  });
+  panel.addEventListener("click", (event) => {
+    if (event.target.closest("a")) close();
+  });
+  matchMedia("(min-width:1201px)").addEventListener("change", (event) => {
+    if (event.matches) close();
+  });
+  window.addEventListener("relay:language", () => {
+    button.setAttribute(
+      "aria-label",
+      T(isOpen() ? "Close navigation" : "Open navigation"),
+    );
+    closeButton.setAttribute("aria-label", T("Close navigation"));
+  });
 })();

@@ -122,6 +122,7 @@ export function eventInput(d) {
     status: choice(d.status, statuses),
     location: text(d.location ?? "", 160),
     public_note: text(d.public_note ?? "", 500),
+    event_time: aware(d.event_time ?? null),
     map_public: bool(d.map_public ?? false),
     latitude: d.latitude == null ? null : number(d.latitude, -90, 90),
     longitude: d.longitude == null ? null : number(d.longitude, -180, 180),
@@ -140,16 +141,18 @@ export async function addEvent(q, s, d, actor, action = "tracking_event") {
       "This shipment is closed. Its delivery history cannot be overwritten.",
     );
   await ensureProgress(q, s, d.status);
-  const time = await stamp(q);
+  const time = await stamp(q),
+    eventTime = d.event_time ?? time,
+    { event_time: _eventTime, ...eventData } = d;
   await patch(q, "shipments", s.id, { status: d.status, updated_at: time });
   await afterStatus(q, s, d.status, actor);
   const e = await insert(q, "events", {
-    ...d,
+    ...eventData,
     shipment_id: s.id,
     actor_id: actor,
-    created_at: time,
+    created_at: eventTime,
   });
-  await audit(q, s.id, actor, action, d);
+  await audit(q, s.id, actor, action, { ...eventData, event_time: eventTime });
   return e;
 }
 export function routeExtras(s, pub) {
@@ -179,7 +182,7 @@ export function routeExtras(s, pub) {
 export async function routeData(q, s, pub = false) {
   const events = await rows(
     q,
-    "SELECT * FROM events WHERE shipment_id=$1 ORDER BY id",
+    "SELECT * FROM events WHERE shipment_id=$1 ORDER BY created_at::timestamptz,id",
     [s.id],
   );
   const mapped = (e) =>
@@ -217,7 +220,7 @@ export async function shippingRoute(q, req, p, d, user, url) {
     if (method === "GET" && p.length === 2) {
       const events = await rows(
         q,
-        "SELECT status,location,public_note,created_at FROM events WHERE shipment_id=$1 ORDER BY id",
+        "SELECT status,location,public_note,created_at FROM events WHERE shipment_id=$1 ORDER BY created_at::timestamptz,id",
         [s.id],
       );
       const v = Object.fromEntries(
@@ -291,7 +294,7 @@ export async function shippingRoute(q, req, p, d, user, url) {
       ...s,
       events: await rows(
         q,
-        "SELECT * FROM events WHERE shipment_id=$1 ORDER BY id",
+        "SELECT * FROM events WHERE shipment_id=$1 ORDER BY created_at::timestamptz,id",
         [sid],
       ),
     });
