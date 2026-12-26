@@ -1,6 +1,6 @@
 {
   "/": "/assets/relay-widgets-0fdaaea8a55ef989.js",
-  "/admin": "/assets/relay-widgets-733804984fba4087.js",
+  "/admin": "/assets/relay-widgets-70db97f51f138b17.js",
   "/track": "/assets/relay-widgets-0bda018783718a7d.js",
   "/receipt": "/assets/relay-widgets-73e525cd02d87ede.js",
   "/admin/quotes": "/assets/relay-widgets-131561c43dc0d186.js",
@@ -50,5 +50,6 @@
   "/services/dedicated-vehicles-riders": "/assets/relay-widgets-6b29c993ee5e7dad.js",
   "/services/delivery-insurance-declared-value": "/assets/relay-widgets-6b29c993ee5e7dad.js",
   "/services/customs-documentation-assistance": "/assets/relay-widgets-6b29c993ee5e7dad.js",
-  "/services/multi-location-collection": "/assets/relay-widgets-6b29c993ee5e7dad.js"
+  "/services/multi-location-collection": "/assets/relay-widgets-6b29c993ee5e7dad.js",
+  "/holiday-delivery-scheme": "/assets/relay-widgets-a7727c14331d47c0.js"
 }

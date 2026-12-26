@@ -27,7 +27,7 @@ export function databaseUrl(value) {
   if (!value)
     fail(
       503,
-      "Neon is not connected. Set DATABASE_URL and verify database migration 008.",
+      "Neon is not connected. Set DATABASE_URL and verify database migration 009.",
     );
   const result = value
     .trim()

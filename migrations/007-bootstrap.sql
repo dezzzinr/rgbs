@@ -299,5 +299,25 @@ ALTER TABLE shipments ALTER COLUMN mode DROP NOT NULL;
 
 UPDATE alembic_version SET version_num='008_pending_details' WHERE alembic_version.version_num = '007_quote_requests';
 
+-- Running upgrade 008_pending_details -> 009_email_templates
+
+CREATE TABLE email_templates (
+    id VARCHAR(36) NOT NULL,
+    name VARCHAR(80) NOT NULL,
+    subject VARCHAR(180) NOT NULL,
+    message TEXT NOT NULL,
+    created_by VARCHAR(48) NOT NULL,
+    updated_by VARCHAR(48) NOT NULL,
+    created_at VARCHAR(40) NOT NULL,
+    updated_at VARCHAR(40) NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY(created_by) REFERENCES users (id),
+    FOREIGN KEY(updated_by) REFERENCES users (id)
+);
+
+CREATE UNIQUE INDEX ux_email_templates_name_ci ON email_templates (lower(name));
+
+UPDATE alembic_version SET version_num='009_email_templates' WHERE alembic_version.version_num = '008_pending_details';
+
 COMMIT;
 

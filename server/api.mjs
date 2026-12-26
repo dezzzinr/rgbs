@@ -21,6 +21,7 @@ import { paymentsRoute } from "./payments.mjs";
 import { photosRoute, storageConfigured } from "./photos.mjs";
 import { operationsRoute } from "./operations.mjs";
 import { quotesRoute, quoteConfig } from "./quotes.mjs";
+import { emailTemplatesRoute } from "./email-templates.mjs";
 const changing = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 export function publicConfig() {
   const email = process.env.RELAY_SUPPORT_EMAIL?.trim() || "";
@@ -57,6 +58,24 @@ export function features() {
     photo_max_bytes: 2 * 1024 * 1024,
   };
 }
+function emailSettings() {
+  const apiKey = process.env.RELAY_RESEND_API_KEY?.trim() || "";
+  const sender = process.env.RELAY_EMAIL_FROM?.trim() || "";
+  let publicUrl = process.env.RELAY_PUBLIC_URL?.trim() || "";
+  try {
+    if (publicUrl) publicUrl = new URL(publicUrl).origin;
+  } catch {
+    publicUrl = "";
+  }
+  return {
+    provider: "Resend",
+    configured: Boolean(apiKey && sender),
+    api_key_configured: Boolean(apiKey),
+    sender,
+    public_url: publicUrl,
+    configuration_source: "server_environment",
+  };
+}
 const sessionCookie = (value, age) =>
   `relay_session=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax${(process.env.RELAY_SECURE_COOKIES ?? "true").toLowerCase() === "true" ? "; Secure" : ""}`;
 export async function handle(req) {
@@ -80,7 +99,7 @@ export async function handle(req) {
             database_configured: configured(),
             version: "1.4.0",
             runtime: "nodejs",
-            schema: "008",
+            schema: "009",
           }),
         );
       if (path === "config") return decorate(response(publicConfig()));
@@ -158,7 +177,14 @@ export async function handle(req) {
         return response(null, 204, { "Set-Cookie": sessionCookie("", 0) });
       }
       const privateRoute =
-        ["shipments", "operations", "admin", "integrations"].includes(p[0]) ||
+        [
+          "shipments",
+          "operations",
+          "admin",
+          "integrations",
+          "email-templates",
+          "email-settings",
+        ].includes(p[0]) ||
         path === "auth/me";
       const user = privateRoute ? await admin(q, req) : null;
       if (path === "auth/me" && req.method === "GET")
@@ -171,12 +197,22 @@ export async function handle(req) {
               "Optional future carrier adapter. Manual administrator tracking is available for all modes.",
           },
         });
+      if (path === "email-settings" && req.method === "GET")
+        return response(emailSettings());
       for (const fn of [quotesRoute, operationsRoute, paymentsRoute]) {
         const out = await fn(q, req, p, body, user, url);
         if (out) return out;
       }
       const photo = await photosRoute(q, req, p, body, user, ctx);
       if (photo) return photo;
+      const emailTemplates = await emailTemplatesRoute(
+        q,
+        req,
+        p,
+        body,
+        user,
+      );
+      if (emailTemplates) return emailTemplates;
       const shipping = await shippingRoute(q, req, p, body, user, url, ctx);
       if (shipping) return shipping;
       fail(404, "API endpoint not found");

@@ -654,6 +654,7 @@ function fillShipmentEmailTemplate(template, shipment) {
       .filter(Boolean)
       .join(", "),
     status: label(shipment.status),
+    estimated_delivery: shipment.estimated_delivery || "not set",
   };
   const fill = (value) =>
     value.replace(/\{\{([a-z_]+)\}\}/gi, (_, key) => values[key] || "");
@@ -663,14 +664,91 @@ function fillShipmentEmailTemplate(template, shipment) {
   };
 }
 
-function customerEmailForm(s) {
+async function customerEmailForm(s) {
+  let savedTemplates;
+  try {
+    savedTemplates = await api("/email-templates");
+  } catch (error) {
+    toast("Saved email templates are unavailable. " + error.message);
+    return;
+  }
   const initial = fillShipmentEmailTemplate(shipmentEmailTemplates.update, s);
-  modal(`<h2><span data-relay-ui>Send an email</span></h2><p>Write directly to the shipment recipient from Relay.</p><form id="customerEmailForm"><label for="customerEmailTo">To</label><input data-relay-attributes id="customerEmailTo" name="recipient_email" type="email" maxlength="254" required value="${esc(s.recipient_email || "")}"><label for="shipmentEmailTemplate">Message template</label><select id="shipmentEmailTemplate" name="template">${Object.entries(shipmentEmailTemplates).map(([key,template])=>`<option value="${key}" ${key==="update"?"selected":""}>${esc(template.name)}</option>`).join("")}</select><p class="setup-note" style="margin-top:5px!important">Choose a starting point; you can edit the subject and message before sending.</p><label for="customerEmailSubject">Subject</label><input data-relay-attributes id="customerEmailSubject" name="subject" maxlength="180" required value="${esc(initial.subject)}"><label for="customerEmailMessage">Message</label><textarea data-relay-attributes id="customerEmailMessage" name="message" maxlength="5000" rows="8" required placeholder="Write your message to the customer…">${esc(initial.message)}</textarea><div class="pay-toggle"><input data-relay-attributes id="emailIncludeTracking" name="include_tracking_link" type="checkbox" checked><label for="emailIncludeTracking">Include the private tracking link<small>Anyone with this link can view shipment progress. Share it only with the intended recipient.</small></label></div><div id="formError" class="form-error" role="alert"></div><div class="actions"><button class="btn" type="button" onclick="details('${s.id}')">Back</button><button class="btn primary" id="sendCustomerEmail">Send email</button></div></form>`);
-  $("shipmentEmailTemplate").onchange = (event) => {
-    const template = shipmentEmailTemplates[event.target.value];
+  const savedOptions = savedTemplates
+    .map(
+      (template) =>
+        `<option value="saved:${esc(template.id)}">${esc(template.name)}</option>`,
+    )
+    .join("");
+  modal(`<h2><span data-relay-ui>Send an email</span></h2><p>Write directly to the shipment recipient from Relay.</p><form id="customerEmailForm"><label for="customerEmailTo">To</label><input data-relay-attributes id="customerEmailTo" name="recipient_email" type="email" maxlength="254" required value="${esc(s.recipient_email || "")}"><label for="shipmentEmailTemplate">Message template</label><select id="shipmentEmailTemplate" name="template"><optgroup label="Relay templates">${Object.entries(shipmentEmailTemplates).map(([key,template])=>`<option value="${key}" ${key==="update"?"selected":""}>${esc(template.name)}</option>`).join("")}</optgroup>${savedOptions?`<optgroup label="Saved templates" id="savedEmailTemplateOptions">${savedOptions}</optgroup>`:'<optgroup label="Saved templates" id="savedEmailTemplateOptions"><option disabled>No saved templates yet</option></optgroup>'}</select><button class="link" type="button" id="removeEmailTemplate" hidden>Remove selected template</button><p class="setup-note" style="margin-top:5px!important">Choose a starting point; you can edit the subject and message before sending.</p><label for="customerEmailSubject">Subject</label><input data-relay-attributes id="customerEmailSubject" name="subject" maxlength="180" required value="${esc(initial.subject)}"><label for="customerEmailMessage">Message</label><textarea data-relay-attributes id="customerEmailMessage" name="message" maxlength="5000" rows="8" required placeholder="Write your message to the customer…">${esc(initial.message)}</textarea><button class="link" type="button" id="showSaveTemplate">Save current message as a reusable template</button><div id="saveTemplatePanel" hidden><label for="saveTemplateName">Template name</label><input data-relay-attributes id="saveTemplateName" maxlength="80" placeholder="e.g. Delivery details needed"><p class="setup-note">Available placeholders: {{recipient}}, {{tracking_id}}, {{origin}}, {{destination}}, {{status}}, {{estimated_delivery}}. Add them to your message before saving to personalize it for each shipment.</p><div class="actions"><button class="btn" type="button" id="cancelSaveTemplate">Cancel</button><button class="btn" type="button" id="confirmSaveTemplate">Save template</button></div></div><div class="pay-toggle"><input data-relay-attributes id="emailIncludeTracking" name="include_tracking_link" type="checkbox" checked><label for="emailIncludeTracking">Include the private tracking link<small>Anyone with this link can view shipment progress. Share it only with the intended recipient.</small></label></div><div id="formError" class="form-error" role="alert"></div><div class="actions"><button class="btn" type="button" onclick="details('${s.id}')">Back</button><button class="btn primary" id="sendCustomerEmail">Send email</button></div></form>`);
+  const templateSelect = $("shipmentEmailTemplate");
+  const removeTemplate = $("removeEmailTemplate");
+  templateSelect.onchange = (event) => {
+    const selectedValue = event.target.value;
+    const template = selectedValue.startsWith("saved:")
+      ? savedTemplates.find((item) => item.id === selectedValue.slice(6))
+      : shipmentEmailTemplates[selectedValue];
+    if (!template) return;
     const filled = fillShipmentEmailTemplate(template, s);
     $("customerEmailSubject").value = filled.subject;
     $("customerEmailMessage").value = filled.message;
+    removeTemplate.hidden = !selectedValue.startsWith("saved:");
+  };
+  removeTemplate.onclick = async () => {
+    const selectedValue = templateSelect.value;
+    if (!selectedValue.startsWith("saved:")) return;
+    const template = savedTemplates.find(
+      (item) => item.id === selectedValue.slice(6),
+    );
+    if (!template || !confirm(`Remove the “${template.name}” email template?`))
+      return;
+    try {
+      await api("/email-templates/" + encodeURIComponent(template.id), {
+        method: "DELETE",
+      });
+      savedTemplates = savedTemplates.filter((item) => item.id !== template.id);
+      templateSelect.querySelector(`option[value="saved:${template.id}"]`)?.remove();
+      templateSelect.value = "update";
+      removeTemplate.hidden = true;
+      toast("Email template removed.");
+    } catch (error) {
+      $("formError").textContent = error.message;
+    }
+  };
+  $("showSaveTemplate").onclick = () => {
+    $("saveTemplatePanel").hidden = false;
+    $("saveTemplateName").focus();
+  };
+  $("cancelSaveTemplate").onclick = () => {
+    $("saveTemplatePanel").hidden = true;
+    $("saveTemplateName").value = "";
+  };
+  $("confirmSaveTemplate").onclick = async () => {
+    const button = $("confirmSaveTemplate");
+    button.disabled = true;
+    try {
+      const saved = await post("/email-templates", {
+        name: $("saveTemplateName").value,
+        subject: $("customerEmailSubject").value,
+        message: $("customerEmailMessage").value,
+      });
+      savedTemplates.push(saved);
+      let group = $("savedEmailTemplateOptions");
+      if (group.children.length === 1 && group.firstElementChild.disabled)
+        group.replaceChildren();
+      const option = document.createElement("option");
+      option.value = "saved:" + saved.id;
+      option.textContent = saved.name;
+      group.append(option);
+      templateSelect.value = option.value;
+      removeTemplate.hidden = false;
+      $("saveTemplatePanel").hidden = true;
+      $("saveTemplateName").value = "";
+      toast("Email template saved for the admin team.");
+    } catch (error) {
+      $("formError").textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
   };
   $("customerEmailForm").onsubmit = async (event) => {
     event.preventDefault();
@@ -718,7 +796,7 @@ const shipmentEmailActionsObserver = new MutationObserver(() => {
         shipments.find((item) => item.id === shipmentId) ||
         (await api("/shipments/" + encodeURIComponent(shipmentId)));
       if (!shipment) throw Error("Shipment details are unavailable.");
-      customerEmailForm(shipment);
+      await customerEmailForm(shipment);
     } catch (error) {
       toast(error.message);
     }
@@ -729,6 +807,127 @@ shipmentEmailActionsObserver.observe(document.body, {
   childList: true,
   subtree: true,
 });
+
+
+;
+// /assets/email-admin.js
+let emailAdminLoadId = 0;
+
+function emailTemplateEditor(template = null) {
+  const item = template || { name: "", subject: "", message: "" };
+  modal(`<h2>${template ? "Edit email template" : "Add email template"}</h2><p>Saved templates are shared with the admin team and can use shipment placeholders.</p><form id="emailTemplateEditor"><label for="emailTemplateName">Template name</label><input data-relay-attributes id="emailTemplateName" name="name" maxlength="80" required value="${esc(item.name)}"><label for="emailTemplateSubject">Subject</label><input data-relay-attributes id="emailTemplateSubject" name="subject" maxlength="180" required value="${esc(item.subject)}"><label for="emailTemplateMessage">Message</label><textarea data-relay-attributes id="emailTemplateMessage" name="message" maxlength="5000" rows="9" required>${esc(item.message)}</textarea><p class="setup-note">Placeholders: {{recipient}}, {{tracking_id}}, {{origin}}, {{destination}}, {{status}}, {{estimated_delivery}}</p><div id="formError" class="form-error" role="alert"></div><div class="actions"><button class="btn" type="button" onclick="closeModal()">Cancel</button><button class="btn primary" id="saveEmailTemplate">${template ? "Save changes" : "Add template"}</button></div></form>`);
+  $("emailTemplateEditor").onsubmit = async (event) => {
+    event.preventDefault();
+    const button = $("saveEmailTemplate");
+    button.disabled = true;
+    const data = Object.fromEntries(new FormData(event.target));
+    try {
+      await api(
+        template
+          ? "/email-templates/" + encodeURIComponent(template.id)
+          : "/email-templates",
+        {
+          method: template ? "PUT" : "POST",
+          body: JSON.stringify(data),
+        },
+      );
+      closeModal();
+      toast(template ? "Email template updated." : "Email template added.");
+      await loadEmailAdmin();
+    } catch (error) {
+      $("formError").textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+async function loadEmailAdmin() {
+  const root = $("emailAdminContent");
+  if (!root) return;
+  const loadId = ++emailAdminLoadId;
+  if (demo) {
+    root.innerHTML =
+      '<div class="email-admin-empty">Email templates and service settings are available in the connected admin workspace. Demo mode does not save shared templates or send email.</div>';
+    return;
+  }
+  root.innerHTML = '<div class="email-admin-loading">Loading email templates and settings…</div>';
+  try {
+    const [templates, settings] = await Promise.all([
+      api("/email-templates"),
+      api("/email-settings"),
+    ]);
+    if (loadId !== emailAdminLoadId || view !== "email") return;
+    root.innerHTML = `<section class="email-admin-settings"><div class="email-admin-section-heading"><div><span class="email-admin-eyebrow">DELIVERY SERVICE</span><h2>Email settings</h2><p>Provider credentials stay on the server and are never shown here.</p></div><span class="email-admin-state ${settings.configured ? "ready" : "needs-setup"}">${settings.configured ? "Configured" : "Needs setup"}</span></div><div class="email-settings-grid"><div class="email-setting"><small>Provider</small><strong>${esc(settings.provider)}</strong></div><div class="email-setting"><small>API key</small><strong>${settings.api_key_configured ? "Configured · hidden" : "Not configured"}</strong></div><div class="email-setting"><small>Sender</small><strong>${esc(settings.sender || "Not configured")}</strong></div><div class="email-setting"><small>Tracking link base</small><strong>${esc(settings.public_url || "Current app address")}</strong></div></div><p class="email-admin-config-note">To change provider credentials, sender, or the public link address, update <code>RELAY_RESEND_API_KEY</code>, <code>RELAY_EMAIL_FROM</code>, or <code>RELAY_PUBLIC_URL</code> in the server environment and restart the app.</p></section><section class="email-admin-templates"><div class="email-admin-section-heading"><div><span class="email-admin-eyebrow">REUSABLE MESSAGES</span><h2>Email templates</h2><p>Saved templates are shared across admins and appear in the shipment email composer.</p></div><button class="btn primary" type="button" id="addEmailTemplate">＋ Add template</button></div><div class="email-template-grid">${templates.map((template) => `<article class="email-template-card"><div class="email-template-card-head"><h3>${esc(template.name)}</h3><span>${new Date(template.updated_at).toLocaleDateString()}</span></div><div class="email-template-subject">${esc(template.subject)}</div><p>${esc(template.message)}</p><div class="email-template-actions"><button class="btn" type="button" data-edit-email-template="${esc(template.id)}">Edit</button><button class="link" type="button" data-delete-email-template="${esc(template.id)}">Remove</button></div></article>`).join("") || '<div class="email-admin-empty">No saved templates yet. Add one here or save a message from the shipment email composer.</div>'}</div></section>`;
+    $("addEmailTemplate").onclick = () => emailTemplateEditor();
+    root.querySelectorAll("[data-edit-email-template]").forEach((button) => {
+      button.onclick = () =>
+        emailTemplateEditor(
+          templates.find((item) => item.id === button.dataset.editEmailTemplate),
+        );
+    });
+    root.querySelectorAll("[data-delete-email-template]").forEach((button) => {
+      button.onclick = async () => {
+        const template = templates.find(
+          (item) => item.id === button.dataset.deleteEmailTemplate,
+        );
+        if (!template || !confirm(`Remove the “${template.name}” email template?`))
+          return;
+        button.disabled = true;
+        try {
+          await api("/email-templates/" + encodeURIComponent(template.id), {
+            method: "DELETE",
+          });
+          toast("Email template removed.");
+          await loadEmailAdmin();
+        } catch (error) {
+          toast(error.message);
+        } finally {
+          button.disabled = false;
+        }
+      };
+    });
+  } catch (error) {
+    if (loadId !== emailAdminLoadId) return;
+    root.innerHTML = `<div class="email-admin-error" role="alert">Email settings could not be loaded. ${esc(error.message)}</div>`;
+  }
+}
+
+function applyEmailAdminView() {
+  const isPublic = view === "tracking" || (!user && !demo);
+  const active = view === "email" && !isPublic;
+  for (const id of ["stats", "opsQueue", "middle", "shipmentSection", "environmentNotice"]) {
+    const element = $(id);
+    if (element) element.classList.toggle("hidden", active || (isPublic && id !== "environmentNotice"));
+  }
+  $("emailManagementSection")?.classList.toggle("hidden", !active);
+  $("newShipmentBtn")?.classList.toggle("hidden", active || isPublic);
+  $("title").textContent = active
+    ? "Email templates & settings"
+    : view === "shipments"
+      ? "Global shipments"
+      : "Global shipping overview";
+  $("subtitle").textContent = active
+    ? "Manage reusable customer messages and email delivery settings."
+    : "Global shipments. One clear view. Every step of the way.";
+  $("crumb").textContent = active
+    ? "Email"
+    : view === "shipments"
+      ? "Shipments"
+      : "Overview";
+}
+
+const renderBeforeEmailAdmin = render;
+render = function () {
+  renderBeforeEmailAdmin();
+  applyEmailAdminView();
+};
+
+const switchViewBeforeEmailAdmin = switchView;
+switchView = function (nextView, button) {
+  switchViewBeforeEmailAdmin(nextView, button);
+  if (nextView === "email") loadEmailAdmin();
+};
 
 
 ;
