@@ -283,5 +283,21 @@ CREATE TABLE quote_rate_limits (
 
 UPDATE alembic_version SET version_num='007_quote_requests' WHERE alembic_version.version_num = '006_shipment_setup';
 
+-- Running upgrade 007_quote_requests -> 008_pending_details
+
+ALTER TABLE shipments ALTER COLUMN origin DROP NOT NULL;
+
+ALTER TABLE shipments ALTER COLUMN origin_country DROP NOT NULL;
+
+ALTER TABLE shipments ALTER COLUMN destination DROP NOT NULL;
+
+ALTER TABLE shipments ALTER COLUMN destination_country DROP NOT NULL;
+
+ALTER TABLE shipments ALTER COLUMN weight DROP NOT NULL;
+
+ALTER TABLE shipments ALTER COLUMN mode DROP NOT NULL;
+
+UPDATE alembic_version SET version_num='008_pending_details' WHERE alembic_version.version_num = '007_quote_requests';
+
 COMMIT;
 

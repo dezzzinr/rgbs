@@ -80,7 +80,7 @@ export async function handle(req) {
             database_configured: configured(),
             version: "1.4.0",
             runtime: "nodejs",
-            schema: "007",
+            schema: "008",
           }),
         );
       if (path === "config") return decorate(response(publicConfig()));

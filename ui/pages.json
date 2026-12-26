@@ -45,6 +45,8 @@
       "/assets/interface.js",
       "/assets/payments.js",
       "/app.js",
+      "/assets/pre-shipment.js",
+      "/assets/shipment-email.js",
       "/operations.js",
       "/assets/admin-payments.js",
       "/assets/world-land.js",

@@ -25,7 +25,10 @@ import {
   response,
 } from "./core.mjs";
 import { ensureProgress, afterStatus } from "./payments.mjs";
-import { sendShipmentUpdate } from "./email.mjs";
+import {
+  sendCustomerShipmentEmail,
+  sendShipmentUpdate,
+} from "./email.mjs";
 export const extras = [
   "category",
   "contents_description",
@@ -41,16 +44,31 @@ export const extras = [
   "route_destination_lon",
   "route_public",
 ];
-export function shipmentInput(d) {
+export function shipmentInput(d, allowPendingDetails = false) {
+  const optionalText = (value, max) =>
+    value == null || value === "" ? null : text(value, max, 2);
+  const optionalWeight = (value) =>
+    value == null || value === "" ? null : number(value, Number.MIN_VALUE, 1000000);
   const v = {
     recipient: text(d.recipient, 120, 2),
     recipient_email: text(d.recipient_email ?? "", 254),
-    origin: text(d.origin, 300, 2),
-    origin_country: text(d.origin_country, 80, 2),
-    destination: text(d.destination, 300, 2),
-    destination_country: text(d.destination_country, 80, 2),
-    weight: number(d.weight, Number.MIN_VALUE, 1000000),
-    mode: choice(d.mode, modes),
+    origin: allowPendingDetails
+      ? optionalText(d.origin, 300)
+      : text(d.origin, 300, 2),
+    origin_country: allowPendingDetails
+      ? optionalText(d.origin_country, 80)
+      : text(d.origin_country, 80, 2),
+    destination: allowPendingDetails
+      ? optionalText(d.destination, 300)
+      : text(d.destination, 300, 2),
+    destination_country: allowPendingDetails
+      ? optionalText(d.destination_country, 80)
+      : text(d.destination_country, 80, 2),
+    weight: allowPendingDetails
+      ? optionalWeight(d.weight)
+      : number(d.weight, Number.MIN_VALUE, 1000000),
+    mode:
+      allowPendingDetails && !d.mode ? null : choice(d.mode, modes),
     source: choice(d.source ?? "own_network", ["own_network", "partner"]),
     carrier: d.carrier ?? null,
     external_tracking: d.external_tracking ?? null,
@@ -73,9 +91,21 @@ export function shipmentInput(d) {
     estimated_arrival_at: aware(d.estimated_arrival_at),
     route_public: bool(d.route_public ?? false),
   };
+  if (
+    allowPendingDetails &&
+    !/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(
+      v.recipient_email,
+    )
+  )
+    fail(422, "Awaiting delivery details requires a valid recipient email");
   if (v.source === "partner") {
-    v.carrier = text(v.carrier, 80, 1, true);
-    v.external_tracking = text(v.external_tracking, 100, 1, true);
+    if (allowPendingDetails && !v.carrier && !v.external_tracking) {
+      v.carrier = null;
+      v.external_tracking = null;
+    } else {
+      v.carrier = text(v.carrier, 80, 1, true);
+      v.external_tracking = text(v.external_tracking, 100, 1, true);
+    }
   } else {
     v.carrier = null;
     v.external_tracking = null;
@@ -140,6 +170,21 @@ export async function addEvent(q, s, d, actor, action = "tracking_event") {
     fail(
       409,
       "This shipment is closed. Its delivery history cannot be overwritten.",
+    );
+  if (
+    s.status === "awaiting_delivery_details" &&
+    !["awaiting_delivery_details", "on_hold", "cancelled"].includes(d.status) &&
+    (!s.origin ||
+      !s.origin_country ||
+      !s.destination ||
+      !s.destination_country ||
+      !s.mode ||
+      !(Number(s.weight) > 0) ||
+      (s.source === "partner" && (!s.carrier || !s.external_tracking)))
+  )
+    fail(
+      409,
+      "Complete the route, shipping method and weight before booking or dispatching this shipment.",
     );
   await ensureProgress(q, s, d.status);
   const time = await stamp(q),
@@ -261,22 +306,33 @@ export async function shippingRoute(q, req, p, d, user, url, ctx) {
     );
   }
   if (p.length === 1 && method === "POST") {
-    const input = shipmentInput(d),
-      time = await stamp(q);
+    const initialStatus = choice(d.initial_status ?? "booked", [
+      "booked",
+      "awaiting_delivery_details",
+    ]);
+    const input = shipmentInput(
+        d,
+        initialStatus === "awaiting_delivery_details",
+      ),
+      time = await stamp(q),
+      initialNote =
+        initialStatus === "awaiting_delivery_details"
+          ? "Shipment registered. Delivery details are being confirmed before dispatch."
+          : "Shipment registered with Relay";
     const s = await insert(q, "shipments", {
       ...input,
       id: "RLY-" + hex(10).toUpperCase(),
       tracking_token: token(24),
       created_by: user.id,
-      status: "booked",
+      status: initialStatus,
       created_at: time,
       updated_at: time,
     });
     await insert(q, "events", {
       shipment_id: s.id,
-      status: "booked",
-      location: input.origin_country,
-      public_note: "Shipment registered with Relay",
+      status: initialStatus,
+      location: input.origin_country || "",
+      public_note: initialNote,
       actor_id: user.id,
       created_at: time,
       map_public: false,
@@ -284,6 +340,7 @@ export async function shippingRoute(q, req, p, d, user, url, ctx) {
     await audit(q, s.id, user.id, "created", {
       mode: s.mode,
       source: s.source,
+      status: initialStatus,
     });
     return response(s, 201);
   }
@@ -302,7 +359,7 @@ export async function shippingRoute(q, req, p, d, user, url, ctx) {
   }
   if (p.length === 2 && method === "PUT") {
     const s = await shipment(q, sid, true),
-      v = shipmentInput(d);
+      v = shipmentInput(d, s.status === "awaiting_delivery_details");
     for (const key of extras) if (!Object.hasOwn(d, key)) delete v[key];
     const changes = {};
     for (const [k, value] of Object.entries(v))
@@ -336,6 +393,49 @@ export async function shippingRoute(q, req, p, d, user, url, ctx) {
       }
     });
     return response(event, 201);
+  }
+  if (p[2] === "email" && p.length === 3 && method === "POST") {
+    const s = await shipment(q, sid);
+    const recipient = text(
+      d.recipient_email ?? s.recipient_email ?? "",
+      254,
+      3,
+      true,
+    );
+    if (
+      !/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(
+        recipient,
+      )
+    )
+      fail(422, "Enter a valid recipient email address");
+    const subject = text(d.subject, 180, 2, true);
+    const message = text(d.message, 5000, 1, true);
+    const includeTrackingLink =
+      d.include_tracking_link === undefined
+        ? false
+        : bool(d.include_tracking_link);
+    ctx.after.push(async () => {
+      try {
+        const email = await sendCustomerShipmentEmail({
+          shipment: s,
+          recipient,
+          subject,
+          message,
+          includeTrackingLink,
+          origin: url.origin,
+        });
+        ctx.finalBody = { email_notification: email };
+      } catch (error) {
+        console.error("Customer shipment email failed:", error.name || "Error");
+        ctx.finalBody = {
+          email_notification: {
+            status: "failed",
+            reason: "provider_unavailable",
+          },
+        };
+      }
+    });
+    return response({ email_notification: { status: "pending" } }, 202);
   }
   if (p[2] === "route" && p.length === 3 && method === "GET")
     return response(await routeData(q, await shipment(q, sid)));

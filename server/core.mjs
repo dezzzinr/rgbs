@@ -27,7 +27,7 @@ export function databaseUrl(value) {
   if (!value)
     fail(
       503,
-      "Neon is not connected. Set DATABASE_URL and verify database migration 007.",
+      "Neon is not connected. Set DATABASE_URL and verify database migration 008.",
     );
   const result = value
     .trim()
@@ -107,6 +107,7 @@ export async function patch(q, table, id, values) {
 }
 // Internal table/column names only. No request data is ever used as an SQL identifier.
 export const statuses = [
+  "awaiting_delivery_details",
   "booked",
   "picked_up",
   "at_origin",

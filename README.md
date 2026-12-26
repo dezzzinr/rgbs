@@ -22,7 +22,7 @@ Nine new public resources cover packing, international shipping, customs/documen
 
 - Next.js 16 App Router and React 19 server-rendered public pages, tracking, printable shipment summaries, operations dashboard and private quote inbox.
 - Entire API implemented as **Node-runtime Next.js Route Handlers**, with `pg` parameterized PostgreSQL queries and transactions.
-- Existing Neon schema through **`007_quote_requests`**, unchanged table and column names. Existing IDs, tracking links, users, password hashes, sessions, shipments, event/audit history, bulk results, payments, photos and quotes remain in place.
+- Existing Neon schema through **`008_pending_details`**. The pre-shipment workflow can store route and freight fields as null until the delivery details are confirmed; existing records and identifiers are preserved.
 - Admin-only shipping across land, sea, air and multimodal journeys; own network and partner/FedEx reference workflows. **No automatic FedEx integration.**
 - Server-side operations filtering, pagination, attention counters, safe CSV exports, atomic/idempotent bulk updates and activity history.
 - Manual payment requests, milestone activation, claims, optimistic review and independently blocking per-request payment gates. A transfer reference never counts as verified money.
@@ -81,13 +81,20 @@ Visit:
 
 Next.js and the CLI scripts load `.env.local`; Python environment-loading commands are not needed. Restart the app after changing environment variables.
 
-### Existing database is already at 007
+### Existing database is at 007
 
-`db:check` verifies the recognized revision and required tables/columns without changing records. **Do not bootstrap, reseed or create another admin.** There is no new migration needed merely to switch runtimes.
+The pre-shipment workflow requires migration `008_pending_details`. Back up Neon or create a recovery branch, then:
+
+```powershell
+npm run db:upgrade -- --confirm-upgrade
+npm run db:check
+```
+
+This migration only relaxes required route and freight columns so a shipment can wait for recipient delivery details. Existing records are not changed. **Do not bootstrap, reseed or create another admin.**
 
 ### Existing database is at a recognized earlier revision
 
-The native Node migration runner accepts this exact linear history: `001_global_shipping` → `002_operations` → `003_milestone_payments` → `004_recorded_routes` → `005_public_map_pins` → `006_shipment_setup` → `007_quote_requests`.
+The native Node migration runner accepts this exact linear history: `001_global_shipping` → `002_operations` → `003_milestone_payments` → `004_recorded_routes` → `005_public_map_pins` → `006_shipment_setup` → `007_quote_requests` → `008_pending_details`.
 
 After backing up and reviewing `db:status`:
 
@@ -120,6 +127,10 @@ All environment names are in `.env.example`. The API only returns explicitly app
 ### Shipment update emails
 
 Customer-visible tracking milestones can be emailed to the shipment recipient through Resend. The email includes the status, event time, public location and update note, plus the customer tracking link. It never includes private addresses or internal notes. Email delivery runs after the shipment update is saved, so a provider outage does not undo the milestone. The admin receives a notice when email is missing or unavailable.
+
+Admins can also open **Send email** from a shipment and compose a direct customer message. The composer offers shipment update, confirmation, in-transit, delay and delivery presets. Each preset fills in shipment details and remains editable before sending; admins can also start with a blank custom message. The private tracking link is optional.
+
+Shipment creation also offers **Awaiting delivery details** as a pre-shipment status. It records the initial public milestone as awaiting recipient delivery details before dispatch; admins can later publish the normal **Booked** status when ready to proceed.
 
 Set these server-only values in `.env.local` for localhost or in the hosting provider's environment settings. Create a Resend API key and verify the sender domain/address with Resend first:
 
@@ -234,7 +245,7 @@ The runtime uses a small `pg` pool per server instance; use Neon's pooler and mo
 - `ui/` — trusted static page sources and generated widget manifest
 - `components/WidgetScripts.jsx` — post-hydration browser island loader
 - `public/` — original UI logic, locally hosted fonts/icons/images and generated ordered widget bundles
-- `migrations/007-bootstrap.sql` — exact PostgreSQL history through 007; never apply wholesale over existing data
+- `migrations/007-bootstrap.sql` — exact PostgreSQL history through 008; never apply wholesale over existing data
 - `scripts/` — native environment loading, safe schema tools, admin provisioning, photo purge and widget preparation
 - `tests/` — Node/PGlite contract tests, Python-compatibility vectors, migration preservation and native Playwright tests
 
